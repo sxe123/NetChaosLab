@@ -1,8 +1,6 @@
 # NetChaosLab
 
-**A deterministic network fault-injection and regression lab for real-time multiplayer systems.**
-
-NetChaosLab is a small C++20 library and command-line tool for reproducing hostile network conditions during development: packet loss, duplication, payload corruption, reordering, latency, jitter, and bandwidth limits. Every simulation is seed-driven, so a bug report can include the seed and configuration needed to reproduce the same fault schedule.
+**A deterministic network fault-injection and regression lab for real-time multiplayer systems.** NetChaosLab is a small C++20 library and command-line tool for reproducing hostile network conditions during development: packet loss, duplication, payload corruption, reordering, latency, jitter, and bandwidth limits. Every simulation is seed-driven, so a bug report can include the seed and configuration needed to reproduce the same fault schedule.
 
 > Status: early development (0.1.0). The current release is an in-process simulator, not a socket proxy or a production transport. APIs and trace formats may change before 1.0.
 
@@ -22,7 +20,7 @@ It is intentionally transport-agnostic: it does not replace ENet, GameNetworking
 - Stable delivery ordering for events with the same simulated arrival time.
 - Basic counters: submitted, rejected, delivered, dropped, corrupted, and duplicated packets; byte totals and peak queue depth.
 - CLI latency summaries (average and p50/p95/p99) calculated from virtual send-to-delivery times.
-- JSON Lines event traces for investigation and external analysis.
+- JSON Lines event traces for investigation and external analysis, with a strict bounded reader and deterministic event replay.
 - Dependency-free JSON scenario files with strict field validation; CLI flags can override scenario values.
 - Independent per-endpoint, per-direction links through the `EndpointNetwork` API, each with its own latency, loss, bandwidth, queue, and deterministic random stream.
 - Dependency-free CMake build and test suite.
@@ -151,7 +149,33 @@ link.set_trace_sink([&events](const netchaos::TraceEvent& event) {
 netchaos::write_jsonl(events, "network-run.jsonl");
 ```
 
-Each line is a JSON object containing the event kind, virtual timestamp in nanoseconds, packet identifiers, endpoints, sequence, payload size, and a short detail string. The CLI's `--trace` option writes the same format. The current trace format is observational; loading and replaying traces is planned but not implemented yet.
+Each line is a JSON object containing the event kind, virtual timestamp in nanoseconds, packet identifiers, endpoints, sequence, payload size, and a short detail string. The CLI's `--trace` option writes the same format.
+
+### Read and replay a trace
+
+Load a trace from C++ with `read_jsonl()`, then consume it in its recorded event order with `TraceReplay`:
+
+```cpp
+const auto events = netchaos::read_jsonl("network-run.jsonl");
+netchaos::TraceReplay replay{events};
+
+while (const auto* event = replay.next()) {
+    // Inspect the next recorded event.
+}
+replay.rewind(); // Start the same event stream again.
+```
+
+The CLI can inspect and replay a saved trace without running a new simulation:
+
+```bash
+netchaos-cli --replay-trace network-run.jsonl
+netchaos-cli --replay-trace network-run.jsonl --replay-output replay-copy.jsonl
+netchaos-cli --replay-trace network-run.jsonl --replay-verbose > replayed-events.jsonl
+```
+
+Replay preserves the original event emission order and uses no wall-clock delays. Event timestamps are not necessarily monotonic in the file because send callbacks and delivery callbacks occur at different points in the simulation. The reader rejects malformed schemas, unknown or duplicate fields, invalid numeric ranges, files above 64 MiB, lines above 1 MiB, and traces above 1,000,000 records. Blank lines are ignored.
+
+Trace files are observational: they record packet metadata and payload size, not payload bytes. Replay therefore reproduces the recorded event stream for inspection; it does not reconstruct packets or rerun the fault-injection simulation. See [docs/traces.md](docs/traces.md) for the schema and exact behavior.
 
 ## Design boundaries and security notes
 
@@ -170,7 +194,7 @@ See [docs/architecture.md](docs/architecture.md), [docs/scenarios.md](docs/scena
 - [x] JSONL traces, CLI, build, and baseline tests.
 - [x] Reusable JSON scenario files.
 - [x] Per-endpoint and per-direction link profiles through the C++ API.
-- [ ] Trace reader and deterministic replay command.
+- [x] Trace reader and deterministic event replay.
 - [ ] Machine-readable summary reports.
 - [ ] UDP loopback adapter for testing real packet codecs.
 - [ ] Property-based and fuzz tests for long impairment sequences.

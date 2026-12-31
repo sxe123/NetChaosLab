@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Add strict, bounded JSONL trace reading and deterministic event-stream replay through the C++ API and CLI.
+- Add trace replay summaries, canonical output copies, and verbose JSONL playback.
 - Add `EndpointNetwork` for independent per-endpoint, per-direction fault profiles and deterministic route-local random streams.
 - Aggregate delivery, pending, trace, and packet statistics across directed links.
 - Add dependency-free JSON scenario files and CLI loading with override support.
