@@ -205,3 +205,39 @@ NC_TEST(endpoint_network_route_rng_streams_do_not_depend_on_other_routes) {
     NC_CHECK(first.link_stats(10, 30)->dropped ==
              second.link_stats(10, 30)->dropped);
 }
+
+NC_TEST(endpoint_network_returns_detached_route_snapshots_in_sorted_order) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 17};
+
+    netchaos::FaultProfile slow;
+    slow.base_latency = std::chrono::milliseconds{20};
+    netchaos::FaultProfile fast;
+    fast.base_latency = std::chrono::milliseconds{3};
+
+    network.set_link_profile(9, 2, slow);
+    network.set_link_profile(1, 8, fast);
+
+    netchaos::Packet slow_packet{1, 9, 2, 1, {std::byte{0x11}}};
+    netchaos::Packet fast_packet{2, 1, 8, 1, {std::byte{0x22}}};
+    NC_CHECK(network.send(std::move(slow_packet), netchaos::SimTime{0}));
+    NC_CHECK(network.send(std::move(fast_packet), netchaos::SimTime{0}));
+    (void)network.receive_ready(netchaos::SimTime::max());
+
+    const auto snapshots = network.link_snapshots();
+    NC_CHECK(snapshots.size() == 2U);
+    NC_CHECK(snapshots[0].source == 1U);
+    NC_CHECK(snapshots[0].destination == 8U);
+    NC_CHECK(snapshots[0].profile.base_latency == std::chrono::milliseconds{3});
+    NC_CHECK(snapshots[0].stats.submitted == 1U);
+    NC_CHECK(snapshots[0].stats.delivered == 1U);
+    NC_CHECK(snapshots[1].source == 9U);
+    NC_CHECK(snapshots[1].destination == 2U);
+    NC_CHECK(snapshots[1].profile.base_latency == std::chrono::milliseconds{20});
+    NC_CHECK(snapshots[1].stats.submitted == 1U);
+    NC_CHECK(snapshots[1].stats.delivered == 1U);
+
+    network.reset(netchaos::FaultProfile{}, 18);
+    NC_CHECK(network.link_snapshots().empty());
+    NC_CHECK(snapshots.size() == 2U);
+    NC_CHECK(snapshots[0].stats.delivered == 1U);
+}

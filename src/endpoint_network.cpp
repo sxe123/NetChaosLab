@@ -127,6 +127,21 @@ std::size_t EndpointNetwork::pending() const noexcept {
     return total;
 }
 
+std::vector<EndpointLinkSnapshot> EndpointNetwork::link_snapshots() const {
+    std::vector<EndpointLinkSnapshot> snapshots;
+    snapshots.reserve(links_.size());
+
+    for (const auto& entry : links_) {
+        snapshots.push_back(EndpointLinkSnapshot{
+            entry.first.first,
+            entry.first.second,
+            entry.second->profile(),
+            entry.second->stats()
+        });
+    }
+    return snapshots;
+}
+
 void EndpointNetwork::reset(FaultProfile default_profile,
                             std::uint64_t seed) {
     const VirtualNetwork validation{default_profile, seed};
