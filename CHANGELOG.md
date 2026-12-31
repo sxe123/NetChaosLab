@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Wire the endpoint network summary API, tests, public umbrella include, and route-summary JSON Schema into the default build.
 - Clarify that EndpointLinkSnapshot is a detached value copy rather than live route state.
 - Expose deterministic detached per-route snapshots from EndpointNetwork for per-player diagnostics.
 - Add multi-endpoint fuzz coverage for route-local RNG isolation, merged delivery ordering, and aggregate accounting under different cross-route interleavings.
