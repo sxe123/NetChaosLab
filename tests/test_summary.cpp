@@ -1,0 +1,104 @@
+#include "netchaos/summary.hpp"
+#include "test_framework.hpp"
+
+#include <limits>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+NC_TEST(summary_reports_counts_loss_and_nearest_rank_latency_percentiles) {
+    netchaos::FaultProfile profile;
+    profile.loss_rate = 0.25;
+    profile.base_latency = netchaos::SimTime{12};
+
+    netchaos::NetworkStats stats;
+    stats.submitted = 5;
+    stats.rejected = 1;
+    stats.dropped = 1;
+    stats.delivered = 4;
+    stats.duplicated = 2;
+    stats.corrupted = 1;
+    stats.bytes_submitted = 500;
+    stats.bytes_delivered = 320;
+    stats.peak_pending = 7;
+
+    const std::vector<netchaos::Delivery> deliveries{
+        {{1, 1, 2, 1, {}}, netchaos::SimTime{0}, netchaos::SimTime{40}},
+        {{2, 1, 2, 2, {}}, netchaos::SimTime{0}, netchaos::SimTime{10}},
+        {{3, 1, 2, 3, {}}, netchaos::SimTime{0}, netchaos::SimTime{30}},
+        {{4, 1, 2, 4, {}}, netchaos::SimTime{0}, netchaos::SimTime{20}}
+    };
+
+    const auto summary = netchaos::make_simulation_summary(
+        1234, 5, 100, profile, stats, deliveries);
+
+    NC_CHECK(summary.schema_version == 1);
+    NC_CHECK(summary.seed == 1234);
+    NC_CHECK(summary.requested_packets == 5);
+    NC_CHECK(summary.accepted_packets == 4);
+    NC_CHECK(summary.loss_rate == 0.25);
+    NC_CHECK(summary.latency.sample_count == 4);
+    NC_CHECK(summary.latency.min_ns == 10);
+    NC_CHECK(summary.latency.max_ns == 40);
+    NC_CHECK(summary.latency.average_ns == 25.0);
+    NC_CHECK(summary.latency.p50_ns == 20);
+    NC_CHECK(summary.latency.p95_ns == 40);
+    NC_CHECK(summary.latency.p99_ns == 40);
+
+    std::ostringstream output;
+    netchaos::write_summary_json(summary, output);
+    const std::string json = output.str();
+    NC_CHECK(json.find("\"schema_version\": 1") != std::string::npos);
+    NC_CHECK(json.find("\"duplicate_copies_scheduled\": 2") != std::string::npos);
+    NC_CHECK(json.find("\"loss_rate\": 0.25") != std::string::npos);
+    NC_CHECK(json.find("\"p95_ns\": 40") != std::string::npos);
+    NC_CHECK(json.find("null") == std::string::npos);
+}
+
+NC_TEST(summary_uses_null_latency_fields_when_no_packets_are_delivered) {
+    netchaos::NetworkStats stats;
+    stats.submitted = 3;
+    stats.dropped = 3;
+
+    const auto summary = netchaos::make_simulation_summary(
+        9, 3, 64, netchaos::FaultProfile{}, stats, {});
+    NC_CHECK(summary.accepted_packets == 3);
+    NC_CHECK(summary.loss_rate == 1.0);
+    NC_CHECK(summary.latency.sample_count == 0);
+    NC_CHECK(summary.latency.average_ns == 0.0);
+
+    std::ostringstream output;
+    netchaos::write_summary_json(summary, output);
+    const std::string json = output.str();
+    NC_CHECK(json.find("\"min_ns\": null") != std::string::npos);
+    NC_CHECK(json.find("\"average_ns\": null") != std::string::npos);
+    NC_CHECK(json.find("\"p99_ns\": null") != std::string::npos);
+}
+
+NC_TEST(summary_handles_the_full_signed_virtual_time_distance) {
+    netchaos::Delivery delivery;
+    delivery.sent_at = netchaos::SimTime::min();
+    delivery.delivered_at = netchaos::SimTime::max();
+
+    const auto summary = netchaos::make_simulation_summary(
+        1, 1, 0, netchaos::FaultProfile{}, netchaos::NetworkStats{}, {delivery});
+    NC_CHECK(summary.latency.sample_count == 1);
+    NC_CHECK(summary.latency.min_ns == std::numeric_limits<std::uint64_t>::max());
+    NC_CHECK(summary.latency.max_ns == std::numeric_limits<std::uint64_t>::max());
+}
+
+NC_TEST(summary_rejects_a_delivery_timestamp_before_send_time) {
+    netchaos::Delivery delivery;
+    delivery.sent_at = netchaos::SimTime{10};
+    delivery.delivered_at = netchaos::SimTime{9};
+
+    bool threw = false;
+    try {
+        (void)netchaos::make_simulation_summary(
+            1, 1, 0, netchaos::FaultProfile{}, netchaos::NetworkStats{}, {delivery});
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw);
+}
