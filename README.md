@@ -271,13 +271,13 @@ See [docs/architecture.md](docs/architecture.md), [docs/scenarios.md](docs/scena
 - [x] Reusable JSON scenario files.
 - [x] Per-endpoint and per-direction link profiles through the C++ API.
 - [x] Trace reader and deterministic event replay.
-- [x] Machine-readable JSON simulation summary reports and CLI integration coverage.
+- [x] Machine-readable single-link and per-route JSON summary reports with CLI/CTest integration coverage.
 - [x] Localhost UDP loopback adapter for testing real packet codecs.
 - [x] Seeded property-style stress tests for deterministic impairment sequences.
 - [x] Optional coverage-guided libFuzzer harnesses for JSONL trace, scenario, simulator, and multi-endpoint route input.
 - [x] ASan/UBSan CI and CLI integration tests on pull requests.
 - [ ] Sustained fuzz campaigns across parser and simulator harnesses.
-- [x] Optional benchmark runner with compiler/platform metadata and repeatable CSV output.
+- [x] Optional single-link and 64-route benchmark runner with compiler/platform metadata and repeatable CSV output.
 
 Roadmap items are goals, not current capabilities. See GitHub Issues for implementation status.
 
