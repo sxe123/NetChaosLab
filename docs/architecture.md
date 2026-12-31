@@ -7,8 +7,6 @@ NetChaosLab makes packet-delivery failures reproducible. It prioritizes determin
 Game/test adapter -> Packet -> VirtualNetwork::send
   -> hard-limit validation
   -> seeded loss/corruption/duplication/reordering decisions
-  -> seeded fault decisions
-  -> drop-tail admission to an optional finite pending-packet queue
   -> bandwidth serialization scheduler
   -> binary min-heap ordered by (arrival time, event order)
   -> receive_ready(virtual_time) -> Delivery + NetworkStats + TraceSink
@@ -18,7 +16,7 @@ Game/test adapter -> Packet -> VirtualNetwork::send
 A run is deterministic when version/compiler behavior, FaultProfile, RNG seed, call order/timestamps, and packet contents/metadata are identical. The simulator does not read the system clock, sleep, create worker threads, or use global random state. Within each `VirtualNetwork`, equal-time events use a monotonically increasing order counter; `EndpointNetwork` preserves route order (source, destination) and then each link's internal event order for equal timestamps.
 
 ## Fault model
-Each accepted packet is evaluated for independent or Gilbert-Elliott loss. Surviving packets may be corrupted, delayed for reordering, and duplicated. If `max_pending_packets` is non-zero, each scheduled original or duplicate copy must acquire one pending-queue slot. When no slot is available, drop-tail rejects the arriving copy without changing already queued events or advancing the bandwidth serialization clock. `VirtualNetwork` applies one bandwidth shaper to its single directed link. `EndpointNetwork` creates an independent shaper and seeded random stream for each directed endpoint pair. Reordering adds a seeded extra delay; it does not guarantee that a specific pair reverses order.
+Each accepted packet is evaluated for loss. Surviving packets may be corrupted, delayed for reordering, and duplicated. `VirtualNetwork` applies one bandwidth shaper to its single directed link. `EndpointNetwork` creates an independent shaper and seeded random stream for each directed endpoint pair. Reordering adds a seeded extra delay; it does not guarantee that a specific pair reverses order.
 
 ## Time and threading
 All times use nanoseconds. Applications own the virtual clock. Latency is one-way; jitter is symmetric and sampled uniformly. Scheduling and serialization additions use saturating arithmetic at the `SimTime` limits so extreme test inputs do not overflow signed timestamps. `VirtualNetwork` and `EndpointNetwork` are not thread-safe. The trace callback executes synchronously and should not block, throw, or re-enter the same instance.
@@ -40,8 +38,6 @@ Transition probabilities are sampled once per accepted packet, before that packe
 The default enter probability is zero. In that configuration the state machine takes no extra random draws, preserving the prior independent-loss RNG stream exactly.
 
 ## Counters
-`max_pending_packets=0` means unlimited pending events and preserves the previous default. A positive limit is enforced independently by each `VirtualNetwork`, including each directed route inside `EndpointNetwork`. `queue_dropped` counts every copy rejected by a full queue; `duplicate_queue_dropped` is the subset belonging to duplicate copies. Queue rejection of an original packet also increments `dropped`, while duplicate-copy rejection does not change the original-packet loss rate or the count of successfully scheduled duplicates.
-
 `submitted` counts every call to `send()`. A packet rejected by a hard limit increments `rejected` and returns `false`; a packet accepted and then dropped by the simulated link increments `dropped` and returns `true`. CLI loss percentage is calculated from accepted packets (`submitted - rejected`), so configuration-limit rejections are not reported as network loss.
 
 ## Boundaries

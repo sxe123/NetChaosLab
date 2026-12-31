@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- Add configurable per-link drop-tail queue limits with distinct original and duplicate-copy overflow counters.
+- Preserve synchronous trace callback visibility for the count of successfully scheduled duplicate copies.
 - Add burst_dropped packet counters and expose burst loss separately in aggregate and per-route JSON reports.
 - Document Gilbert-Elliott transition timing and enable burst-loss settings in the unstable-Wi-Fi sample profile.
 - Add a two-state Gilbert-Elliott burst-loss model with deterministic good/bad transitions.
