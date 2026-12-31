@@ -79,6 +79,9 @@ public:
           previous_precision_(output.precision()),
           previous_width_(output.width()) {
         output_.imbue(std::locale::classic());
+        output_.flags(std::ios_base::dec);
+        output_.fill(' ');
+        output_.width(0);
     }
 
     ~ClassicLocaleGuard() {

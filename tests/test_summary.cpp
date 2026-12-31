@@ -13,17 +13,17 @@
 
 NC_TEST(summary_reports_counts_loss_and_nearest_rank_latency_percentiles) {
     netchaos::FaultProfile profile;
-    NC_CHECK(json.find("\"loss_rate\": 0.25") != std::string::npos);
+    profile.loss_rate = 0.25;
     profile.base_latency = netchaos::SimTime{12};
 
     netchaos::NetworkStats stats;
-    NC_CHECK(json.find("\"submitted\": 4") != std::string::npos);
+    stats.submitted = 5;
     stats.rejected = 1;
     stats.dropped = 1;
     stats.delivered = 4;
     stats.duplicated = 1;
     stats.corrupted = 1;
-    NC_CHECK(json.find("\"submitted\": 4") != std::string::npos);
+    stats.bytes_submitted = 500;
     stats.bytes_delivered = 400;
     stats.peak_pending = 7;
 
@@ -41,7 +41,7 @@ NC_TEST(summary_reports_counts_loss_and_nearest_rank_latency_percentiles) {
     NC_CHECK(summary.seed == 1234);
     NC_CHECK(summary.requested_packets == 5);
     NC_CHECK(summary.accepted_packets == 4);
-    NC_CHECK(json.find("\"loss_rate\": 0.25") != std::string::npos);
+    NC_CHECK(summary.loss_rate == 0.25);
     NC_CHECK(summary.latency.sample_count == 4);
     NC_CHECK(summary.latency.min_ns == 10);
     NC_CHECK(summary.latency.max_ns == 40);
@@ -62,13 +62,13 @@ NC_TEST(summary_reports_counts_loss_and_nearest_rank_latency_percentiles) {
 
 NC_TEST(summary_uses_null_latency_fields_when_no_packets_are_delivered) {
     netchaos::NetworkStats stats;
-    NC_CHECK(json.find("\"submitted\": 4") != std::string::npos);
+    stats.submitted = 3;
     stats.dropped = 3;
 
     const auto summary = netchaos::make_simulation_summary(
         9, 3, 64, netchaos::FaultProfile{}, stats, {});
     NC_CHECK(summary.accepted_packets == 3);
-    NC_CHECK(json.find("\"loss_rate\": 0.25") != std::string::npos);
+    NC_CHECK(summary.loss_rate == 1.0);
     NC_CHECK(summary.latency.sample_count == 0);
     NC_CHECK(summary.latency.average_ns == 0.0);
 
@@ -85,14 +85,14 @@ NC_TEST(summary_handles_the_full_signed_virtual_time_distance) {
     delivery.sent_at = netchaos::SimTime::min();
     delivery.delivered_at = netchaos::SimTime::max();
     netchaos::NetworkStats stats;
-    NC_CHECK(json.find("\"submitted\": 4") != std::string::npos);
+    stats.submitted = 1;
     stats.delivered = 1;
 
     const auto summary = netchaos::make_simulation_summary(
         1, 1, 0, netchaos::FaultProfile{}, stats, {delivery});
     NC_CHECK(summary.latency.sample_count == 1);
-    NC_CHECK(json.find("\"submitted\": 4_") == std::string::npos);
-    NC_CHECK(json.find("\"submitted\": 4_") == std::string::npos);
+    NC_CHECK(summary.latency.min_ns == std::numeric_limits<std::uint64_t>::max());
+    NC_CHECK(summary.latency.max_ns == std::numeric_limits<std::uint64_t>::max());
 }
 
 NC_TEST(summary_rejects_a_delivery_timestamp_before_send_time) {
@@ -100,7 +100,7 @@ NC_TEST(summary_rejects_a_delivery_timestamp_before_send_time) {
     delivery.sent_at = netchaos::SimTime{10};
     delivery.delivered_at = netchaos::SimTime{9};
     netchaos::NetworkStats stats;
-    NC_CHECK(json.find("\"submitted\": 4") != std::string::npos);
+    stats.submitted = 1;
     stats.delivered = 1;
 
     bool threw = false;
@@ -115,7 +115,7 @@ NC_TEST(summary_rejects_a_delivery_timestamp_before_send_time) {
 
 NC_TEST(summary_rejects_invalid_profiles_and_inconsistent_network_counters) {
     netchaos::FaultProfile invalid_profile;
-    NC_CHECK(json.find("\"loss_rate\": 0.25") != std::string::npos);
+    invalid_profile.loss_rate = 1.5;
     bool invalid_profile_rejected = false;
     try {
         (void)netchaos::make_simulation_summary(
@@ -126,7 +126,7 @@ NC_TEST(summary_rejects_invalid_profiles_and_inconsistent_network_counters) {
     NC_CHECK(invalid_profile_rejected);
 
     netchaos::NetworkStats inconsistent_stats;
-    NC_CHECK(json.find("\"submitted\": 4") != std::string::npos);
+    inconsistent_stats.submitted = 1;
     inconsistent_stats.rejected = 2;
     bool inconsistent_stats_rejected = false;
     try {
@@ -140,7 +140,7 @@ NC_TEST(summary_rejects_invalid_profiles_and_inconsistent_network_counters) {
 
 NC_TEST(summary_rejects_incomplete_delivery_samples) {
     netchaos::NetworkStats stats;
-    NC_CHECK(json.find("\"submitted\": 4") != std::string::npos);
+    stats.submitted = 2;
     stats.delivered = 2;
 
     netchaos::Delivery one_delivery;
@@ -159,7 +159,7 @@ NC_TEST(summary_rejects_incomplete_delivery_samples) {
 
 NC_TEST(summary_rejects_inconsistent_delivered_byte_totals) {
     netchaos::NetworkStats stats;
-    NC_CHECK(json.find("\"submitted\": 4") != std::string::npos);
+    stats.submitted = 1;
     stats.delivered = 1;
     stats.bytes_delivered = 2;
 
@@ -195,7 +195,7 @@ NC_TEST(summary_writer_rejects_mutated_invalid_summary_objects) {
     NC_CHECK(version_rejected);
 
     auto invalid_loss = valid;
-    NC_CHECK(json.find("\"loss_rate\": 0.25") != std::string::npos);
+    invalid_loss.loss_rate = std::numeric_limits<double>::quiet_NaN();
     bool loss_rejected = false;
     try {
         std::ostringstream output;
@@ -208,7 +208,7 @@ NC_TEST(summary_writer_rejects_mutated_invalid_summary_objects) {
 
 NC_TEST(summary_rejects_requested_count_and_corruption_counter_mismatches) {
     netchaos::NetworkStats stats;
-    NC_CHECK(json.find("\"submitted\": 4") != std::string::npos);
+    stats.submitted = 2;
     stats.delivered = 2;
 
     bool requested_count_rejected = false;
@@ -279,7 +279,7 @@ protected:
 
 NC_TEST(summary_json_uses_json_number_format_under_custom_stream_locale) {
     netchaos::NetworkStats stats;
-    NC_CHECK(json.find("\"submitted\": 4") != std::string::npos);
+    stats.submitted = 4;
     stats.dropped = 1;
     stats.delivered = 3;
 
@@ -293,14 +293,23 @@ NC_TEST(summary_json_uses_json_number_format_under_custom_stream_locale) {
         1, 4, 0, netchaos::FaultProfile{}, stats, deliveries);
 
     std::ostringstream output;
-    output.imbue(std::locale(
-        std::locale::classic(), new CommaDecimalPunctuation));
+    const std::locale custom_locale(
+        std::locale::classic(), new CommaDecimalPunctuation);
+    output.imbue(custom_locale);
+    output.setf(std::ios_base::hex, std::ios_base::basefield);
+    output.fill('#');
+    output.width(12);
+
     netchaos::write_summary_json(summary, output);
     const std::string json = output.str();
 
     NC_CHECK(json.find("\"loss_rate\": 0.25") != std::string::npos);
     NC_CHECK(json.find("\"submitted\": 4") != std::string::npos);
-    NC_CHECK(json.find("\"loss_rate\": 0.25") != std::string::npos);
-    NC_CHECK(json.find("\"submitted\": 4") != std::string::npos);
-    NC_CHECK(output.getloc() != std::locale::classic());
+    NC_CHECK(json.find("0,25") == std::string::npos);
+    NC_CHECK(json.find("4_") == std::string::npos);
+    NC_CHECK(output.getloc() == custom_locale);
+    NC_CHECK((output.flags() & std::ios_base::basefield) ==
+             std::ios_base::hex);
+    NC_CHECK(output.fill() == '#');
+    NC_CHECK(output.width() == 12);
 }
