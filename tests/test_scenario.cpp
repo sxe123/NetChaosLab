@@ -174,3 +174,40 @@ NC_TEST(scenario_file_reader_loads_a_saved_profile) {
     NC_CHECK(scenario.seed == 456);
     NC_CHECK(scenario.profile.loss_rate == 0.25);
 }
+
+NC_TEST(scenario_json_rejects_invalid_utf8_field_names) {
+    const std::string invalid_key{"\xC0\xAF", 2};
+    const std::string json = std::string{"{\""} + invalid_key + "\": 1}";
+    bool threw = false;
+    try {
+        (void)netchaos::parse_scenario_json(json);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw);
+}
+
+NC_TEST(scenario_file_reader_rejects_oversized_files) {
+    const auto path =
+        std::filesystem::temp_directory_path() / "netchaoslab-scenario-oversized.json";
+    {
+        std::ofstream output(path, std::ios::binary);
+        NC_CHECK(static_cast<bool>(output));
+        const std::string block(8192U, ' ');
+        for (std::size_t i = 0; i < 129U; ++i) {
+            output.write(block.data(), static_cast<std::streamsize>(block.size()));
+        }
+        output.put(' ');
+        NC_CHECK(static_cast<bool>(output));
+    }
+
+    bool threw = false;
+    try {
+        (void)netchaos::read_scenario_json(path);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    std::error_code error;
+    (void)std::filesystem::remove(path, error);
+    NC_CHECK(threw);
+}

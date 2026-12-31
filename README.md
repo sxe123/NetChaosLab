@@ -24,7 +24,7 @@ It is intentionally transport-agnostic: it does not replace ENet, GameNetworking
 - Dependency-free JSON scenario files with strict field validation; CLI flags can override scenario values.
 - Independent per-endpoint, per-direction links through the `EndpointNetwork` API, each with its own latency, loss, bandwidth, queue, and deterministic random stream.
 - Versioned JSON simulation summary reports with packet counters, fault-profile settings, loss rate, and latency percentiles.
-- Optional Clang/libFuzzer target for the bounded JSONL trace parser.
+- Optional Clang/libFuzzer targets for the bounded JSONL trace and scenario parsers.
 - Optional, dependency-free benchmark executable for reproducible simulator-throughput measurements.
 - Dependency-free CMake build and test suite.
 
@@ -220,7 +220,7 @@ See [docs/architecture.md](docs/architecture.md), [docs/scenarios.md](docs/scena
 - [ ] UDP loopback adapter for testing real packet codecs.
 - [x] Seeded property-style stress tests for deterministic impairment sequences.
 - [x] Optional coverage-guided libFuzzer harness for JSONL trace input.
-- [ ] Sustained fuzz campaigns, scenario-parser fuzzing, and sanitizer CI.
+- [ ] Sustained fuzz campaigns and sanitizer CI.
 - [x] Optional benchmark runner with compiler/platform metadata and repeatable CSV output.
 
 Roadmap items are goals, not current capabilities. See GitHub Issues for implementation status.

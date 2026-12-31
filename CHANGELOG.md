@@ -3,7 +3,7 @@
 ## Unreleased
 - Reject invalid UTF-8 in JSONL trace strings and validate delivered-byte totals in machine-readable summaries.
 - Add an optional dependency-free benchmark executable with warm-up, repeated median measurements, and environment metadata.
-- Add an optional Clang/libFuzzer target and seed corpus for the bounded JSONL trace reader.
+- Add optional Clang/libFuzzer targets and seed corpora for the bounded JSONL trace and scenario parsers; validate scenario UTF-8 and bound file reads.
 - Publish a JSON Schema contract for summary reports and add seeded long-run accounting/reproducibility stress tests.
 - Add a versioned JSON simulation report API and CLI output with packet counters, fault-profile metadata, and latency percentiles.
 - Reduce CI noise: run Ubuntu on pull requests and the full OS matrix only by manual dispatch; disable automatic push runs, ignore documentation-only PRs, and cancel superseded runs.

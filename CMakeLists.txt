@@ -56,11 +56,13 @@ if(NETCHAOS_BUILD_FUZZERS)
  endif()
  target_compile_options(netchaos PRIVATE
   -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
- add_executable(netchaos-fuzz-trace fuzz/fuzz_trace.cpp)
- target_compile_options(netchaos-fuzz-trace PRIVATE
-  -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
- target_link_options(netchaos-fuzz-trace PRIVATE
-  -fsanitize=fuzzer,address,undefined)
- target_link_libraries(netchaos-fuzz-trace PRIVATE NetChaosLab::netchaos)
+ foreach(fuzz_target IN ITEMS trace scenario)
+  add_executable(netchaos-fuzz-${fuzz_target} fuzz/fuzz_${fuzz_target}.cpp)
+  target_compile_options(netchaos-fuzz-${fuzz_target} PRIVATE
+   -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
+  target_link_options(netchaos-fuzz-${fuzz_target} PRIVATE
+   -fsanitize=fuzzer,address,undefined)
+  target_link_libraries(netchaos-fuzz-${fuzz_target} PRIVATE NetChaosLab::netchaos)
+ endforeach()
 endif()
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/NetChaosLabConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/NetChaosLabConfigVersion.cmake DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/NetChaosLab)

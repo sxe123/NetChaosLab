@@ -33,3 +33,15 @@ The harness feeds arbitrary bytes to `read_jsonl(std::istream&)`. The reader its
 A reproducible crash can be minimized by libFuzzer and replayed by passing the generated artifact path to the same executable. Keep minimized regression inputs in the corpus and add a focused unit test when a finding exposes a specific parser invariant.
 
 Fuzzing is not a proof of parser correctness. Record the compiler version, command line, duration, corpus revision, and sanitizer output when reporting a campaign.
+
+
+## Scenario parser
+
+The scenario harness feeds arbitrary bytes to `parse_scenario_json()`; input is limited to 1 MiB before parsing. The scenario file reader applies the same limit while reading from disk, including when the filesystem size query is unavailable.
+
+```bash
+./build-fuzz/netchaos-fuzz-scenario fuzz/corpus/scenario \
+  -max_len=1048576 \
+  -max_total_time=300 \
+  -print_final_stats=1
+```
