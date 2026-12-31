@@ -139,6 +139,8 @@ NC_TEST(endpoint_network_resets_links_and_counters) {
     network.reset(next_default, 2);
 
     NC_CHECK(network.pending() == 0);
+    NC_CHECK(network.pending_bytes() == 0U);
+    NC_CHECK(network.stats().peak_pending_bytes == 0U);
     NC_CHECK(network.stats().submitted == 0);
     NC_CHECK(network.link_stats(1, 2) == nullptr);
 
