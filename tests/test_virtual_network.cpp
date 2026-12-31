@@ -136,6 +136,8 @@ NC_TEST(reset_clears_pending_events_and_statistics) {
     NC_CHECK(network.pending() == 0);
     NC_CHECK(network.stats().submitted == 0);
     NC_CHECK(network.stats().rejected == 0);
+    NC_CHECK(network.stats().queue_dropped == 0U);
+    NC_CHECK(network.stats().duplicate_queue_dropped == 0U);
 }
 
 NC_TEST(scheduling_saturates_at_maximum_virtual_time) {
@@ -410,4 +412,40 @@ NC_TEST(duplicate_trace_callback_observes_the_scheduled_copy_counter) {
     netchaos::Packet packet{1U, 1U, 2U, 1U, {}};
     NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
     NC_CHECK(duplicate_callback_observed_count);
+}
+
+NC_TEST(queue_overflow_does_not_advance_the_bandwidth_serialization_clock) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = netchaos::SimTime{0};
+    profile.jitter = netchaos::SimTime{0};
+    profile.reorder_delay = netchaos::SimTime{0};
+    profile.bandwidth_bytes_per_second = 1000U;
+    profile.max_pending_packets = 1U;
+
+    netchaos::VirtualNetwork network{profile, 414U};
+    netchaos::Packet first{
+        1U, 1U, 2U, 1U, std::vector<std::byte>(1000U, std::byte{0x10})};
+    NC_CHECK(network.send(std::move(first), netchaos::SimTime{0}));
+
+    netchaos::Packet rejected{
+        2U, 1U, 2U, 2U, std::vector<std::byte>(1000U, std::byte{0x20})};
+    NC_CHECK(network.send(std::move(rejected), netchaos::SimTime{0}));
+    NC_CHECK(network.stats().queue_dropped == 1U);
+    NC_CHECK(network.pending() == 1U);
+
+    const auto first_delivery =
+        network.receive_ready(std::chrono::seconds{1});
+    NC_CHECK(first_delivery.size() == 1U);
+    NC_CHECK(first_delivery.front().delivered_at ==
+             std::chrono::seconds{1});
+
+    netchaos::Packet third{
+        3U, 1U, 2U, 3U, std::vector<std::byte>(1000U, std::byte{0x30})};
+    NC_CHECK(network.send(std::move(third), netchaos::SimTime{0}));
+    const auto third_delivery =
+        network.receive_ready(std::chrono::seconds{2});
+    NC_CHECK(third_delivery.size() == 1U);
+    NC_CHECK(third_delivery.front().packet.id == 3U);
+    NC_CHECK(third_delivery.front().delivered_at ==
+             std::chrono::seconds{2});
 }
