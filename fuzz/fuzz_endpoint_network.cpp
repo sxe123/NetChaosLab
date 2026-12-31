@@ -251,11 +251,18 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
     }
     require(forward_stats.bytes_delivered == delivered_bytes);
 
+    const auto snapshots = forward.link_snapshots();
+    require(snapshots.size() == route_count);
+
     for (std::size_t route = 0U; route < route_count; ++route) {
         const netchaos::EndpointId source =
             static_cast<netchaos::EndpointId>(1U + route / 4U);
         const netchaos::EndpointId destination =
             static_cast<netchaos::EndpointId>(10U + route % 4U);
+        require(snapshots[route].source == source);
+        require(snapshots[route].destination == destination);
+        require(snapshots[route].profile.loss_rate == profiles[route].loss_rate);
+
         const auto* first = forward.link_stats(source, destination);
         const auto* second = grouped.link_stats(source, destination);
         require(first != nullptr);
