@@ -134,9 +134,16 @@ Measurement measure(const Case& test_case, const Options& options,
     const std::uint64_t accepted = stats.submitted - stats.rejected;
     if (stats.submitted != options.packets ||
         stats.dropped > accepted ||
+        stats.queue_dropped < stats.duplicate_queue_dropped ||
+        stats.queue_dropped - stats.duplicate_queue_dropped > stats.dropped ||
         stats.delivered != accepted - stats.dropped + stats.duplicated ||
         stats.delivered != deliveries.size() ||
-        network.pending() != 0U) {
+        network.pending() != 0U ||
+        network.pending_bytes() != 0U ||
+        (profile.max_pending_packets != 0U &&
+         stats.peak_pending > profile.max_pending_packets) ||
+        (profile.max_pending_bytes != 0U &&
+         stats.peak_pending_bytes > profile.max_pending_bytes)) {
         throw std::logic_error("benchmark run violated packet accounting invariants");
     }
 
@@ -219,9 +226,14 @@ Measurement measure_endpoint_grid(const Options& options,
         stats.dropped != 0U || stats.duplicated != 0U ||
         stats.delivered != options.packets ||
         deliveries.size() != options.packets || network.pending() != 0U ||
+        network.pending_bytes() != 0U ||
         stats.bytes_submitted != expected_bytes ||
         stats.bytes_delivered != expected_bytes || stats.queue_dropped != 0U ||
-        stats.duplicate_queue_dropped != 0U) {
+        stats.duplicate_queue_dropped != 0U ||
+        (profile.max_pending_packets != 0U &&
+         stats.peak_pending > profile.max_pending_packets) ||
+        (profile.max_pending_bytes != 0U &&
+         stats.peak_pending_bytes > profile.max_pending_bytes)) {
         throw std::logic_error(
             "endpoint benchmark violated packet accounting invariants");
     }
