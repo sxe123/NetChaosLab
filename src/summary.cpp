@@ -1,0 +1,167 @@
+#include "netchaos/summary.hpp"
+
+#include <algorithm>
+#include <fstream>
+#include <iomanip>
+#include <limits>
+#include <ostream>
+#include <stdexcept>
+#include <vector>
+
+namespace netchaos {
+namespace {
+
+std::uint64_t latency_nanoseconds(SimTime delivered_at, SimTime sent_at) {
+    if (delivered_at < sent_at) {
+        throw std::invalid_argument(
+            "delivery timestamp cannot precede its send timestamp");
+    }
+
+    // Unsigned conversion and subtraction are defined modulo 2^64. Since the
+    // signed timestamps are ordered, this yields their full non-negative
+    // mathematical distance, even when it exceeds INT64_MAX.
+    return static_cast<std::uint64_t>(delivered_at.count()) -
+           static_cast<std::uint64_t>(sent_at.count());
+}
+
+std::size_t nearest_rank_index(std::size_t sample_count,
+                               std::size_t percentile) noexcept {
+    // ceil(sample_count * percentile / 100), calculated without multiplying
+    // the full sample count and risking size_t overflow.
+    const std::size_t whole = (sample_count / 100U) * percentile;
+    const std::size_t remainder =
+        ((sample_count % 100U) * percentile + 99U) / 100U;
+    const std::size_t rank = whole + remainder;
+    return rank == 0U ? 0U : rank - 1U;
+}
+
+} // namespace
+
+SimulationSummary make_simulation_summary(
+    std::uint64_t seed,
+    std::uint64_t requested_packets,
+    std::size_t payload_bytes,
+    const FaultProfile& profile,
+    const NetworkStats& stats,
+    const std::vector<Delivery>& deliveries) {
+    SimulationSummary summary;
+    summary.seed = seed;
+    summary.requested_packets = requested_packets;
+    summary.payload_bytes = payload_bytes;
+    summary.profile = profile;
+    summary.stats = stats;
+    summary.accepted_packets =
+        stats.submitted >= stats.rejected ? stats.submitted - stats.rejected : 0U;
+    summary.loss_rate =
+        summary.accepted_packets == 0U
+            ? 0.0
+            : static_cast<double>(stats.dropped) /
+                  static_cast<double>(summary.accepted_packets);
+
+    std::vector<std::uint64_t> latencies;
+    latencies.reserve(deliveries.size());
+    long double total_nanoseconds = 0.0L;
+
+    for (const auto& delivery : deliveries) {
+        const std::uint64_t latency =
+            latency_nanoseconds(delivery.delivered_at, delivery.sent_at);
+        latencies.push_back(latency);
+        total_nanoseconds += static_cast<long double>(latency);
+    }
+
+    std::sort(latencies.begin(), latencies.end());
+    summary.latency.sample_count =
+        static_cast<std::uint64_t>(latencies.size());
+
+    if (!latencies.empty()) {
+        summary.latency.min_ns = latencies.front();
+        summary.latency.max_ns = latencies.back();
+        summary.latency.average_ns =
+            static_cast<double>(total_nanoseconds /
+                                static_cast<long double>(latencies.size()));
+        summary.latency.p50_ns =
+            latencies[nearest_rank_index(latencies.size(), 50U)];
+        summary.latency.p95_ns =
+            latencies[nearest_rank_index(latencies.size(), 95U)];
+        summary.latency.p99_ns =
+            latencies[nearest_rank_index(latencies.size(), 99U)];
+    }
+
+    return summary;
+}
+
+void write_summary_json(const SimulationSummary& summary, std::ostream& output) {
+    const auto old_precision = output.precision();
+    output << std::setprecision(17);
+
+    output << "{\n"
+           << "  \"schema_version\": " << summary.schema_version << ",\n"
+           << "  \"simulation\": {\n"
+           << "    \"seed\": " << summary.seed << ",\n"
+           << "    \"requested_packets\": " << summary.requested_packets << ",\n"
+           << "    \"payload_bytes\": " << summary.payload_bytes << ",\n"
+           << "    \"fault_profile\": {\n"
+           << "      \"loss_rate\": " << summary.profile.loss_rate << ",\n"
+           << "      \"duplicate_rate\": " << summary.profile.duplicate_rate << ",\n"
+           << "      \"corruption_rate\": " << summary.profile.corruption_rate << ",\n"
+           << "      \"reorder_rate\": " << summary.profile.reorder_rate << ",\n"
+           << "      \"base_latency_ns\": " << summary.profile.base_latency.count() << ",\n"
+           << "      \"jitter_ns\": " << summary.profile.jitter.count() << ",\n"
+           << "      \"reorder_delay_ns\": " << summary.profile.reorder_delay.count() << ",\n"
+           << "      \"bandwidth_bytes_per_second\": "
+           << summary.profile.bandwidth_bytes_per_second << ",\n"
+           << "      \"max_packet_bytes\": " << summary.profile.max_packet_bytes << "\n"
+           << "    }\n"
+           << "  },\n"
+           << "  \"packets\": {\n"
+           << "    \"submitted\": " << summary.stats.submitted << ",\n"
+           << "    \"accepted\": " << summary.accepted_packets << ",\n"
+           << "    \"rejected\": " << summary.stats.rejected << ",\n"
+           << "    \"dropped\": " << summary.stats.dropped << ",\n"
+           << "    \"delivered\": " << summary.stats.delivered << ",\n"
+           << "    \"duplicate_copies_scheduled\": " << summary.stats.duplicated << ",\n"
+           << "    \"corrupted\": " << summary.stats.corrupted << ",\n"
+           << "    \"loss_rate\": " << summary.loss_rate << ",\n"
+           << "    \"bytes_submitted\": " << summary.stats.bytes_submitted << ",\n"
+           << "    \"bytes_delivered\": " << summary.stats.bytes_delivered << ",\n"
+           << "    \"peak_pending\": " << summary.stats.peak_pending << "\n"
+           << "  },\n"
+           << "  \"latency\": {\n"
+           << "    \"unit\": \"ns\",\n"
+           << "    \"sample_count\": " << summary.latency.sample_count << ",\n";
+
+    if (summary.latency.sample_count == 0U) {
+        output << "    \"min_ns\": null,\n"
+               << "    \"max_ns\": null,\n"
+               << "    \"average_ns\": null,\n"
+               << "    \"p50_ns\": null,\n"
+               << "    \"p95_ns\": null,\n"
+               << "    \"p99_ns\": null\n";
+    } else {
+        output << "    \"min_ns\": " << summary.latency.min_ns << ",\n"
+               << "    \"max_ns\": " << summary.latency.max_ns << ",\n"
+               << "    \"average_ns\": " << summary.latency.average_ns << ",\n"
+               << "    \"p50_ns\": " << summary.latency.p50_ns << ",\n"
+               << "    \"p95_ns\": " << summary.latency.p95_ns << ",\n"
+               << "    \"p99_ns\": " << summary.latency.p99_ns << "\n";
+    }
+
+    output << "  }\n"
+           << "}\n";
+    output.precision(old_precision);
+
+    if (!output) {
+        throw std::runtime_error("failed while writing simulation summary JSON");
+    }
+}
+
+void write_summary_json(const SimulationSummary& summary,
+                        const std::filesystem::path& path) {
+    std::ofstream file(path, std::ios::binary);
+    if (!file) {
+        throw std::runtime_error("cannot open summary output: " + path.string());
+    }
+    write_summary_json(summary, file);
+}
+
+} // namespace netchaos
