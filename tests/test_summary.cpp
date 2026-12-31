@@ -80,9 +80,12 @@ NC_TEST(summary_handles_the_full_signed_virtual_time_distance) {
     netchaos::Delivery delivery;
     delivery.sent_at = netchaos::SimTime::min();
     delivery.delivered_at = netchaos::SimTime::max();
+    netchaos::NetworkStats stats;
+    stats.submitted = 1;
+    stats.delivered = 1;
 
     const auto summary = netchaos::make_simulation_summary(
-        1, 1, 0, netchaos::FaultProfile{}, netchaos::NetworkStats{}, {delivery});
+        1, 1, 0, netchaos::FaultProfile{}, stats, {delivery});
     NC_CHECK(summary.latency.sample_count == 1);
     NC_CHECK(summary.latency.min_ns == std::numeric_limits<std::uint64_t>::max());
     NC_CHECK(summary.latency.max_ns == std::numeric_limits<std::uint64_t>::max());
@@ -92,11 +95,14 @@ NC_TEST(summary_rejects_a_delivery_timestamp_before_send_time) {
     netchaos::Delivery delivery;
     delivery.sent_at = netchaos::SimTime{10};
     delivery.delivered_at = netchaos::SimTime{9};
+    netchaos::NetworkStats stats;
+    stats.submitted = 1;
+    stats.delivered = 1;
 
     bool threw = false;
     try {
         (void)netchaos::make_simulation_summary(
-            1, 1, 0, netchaos::FaultProfile{}, netchaos::NetworkStats{}, {delivery});
+            1, 1, 0, netchaos::FaultProfile{}, stats, {delivery});
     } catch (const std::invalid_argument&) {
         threw = true;
     }
