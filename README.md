@@ -16,6 +16,7 @@ It is intentionally transport-agnostic: it does not replace ENet, GameNetworking
 - Simulated one-way base latency and symmetric jitter.
 - Probabilistic packet loss, correlated Gilbert-Elliott burst loss, duplication, payload-bit corruption, and extra-delay reordering.
 - Optional bandwidth shaping with packet serialization time.
+- Optional drop-tail queue caps by pending packet count and total queued payload bytes for each directed link.
 - Optional drop-tail packet-count and payload-byte queue limits per directed link; zero disables each limit.
 - Configurable maximum payload size; oversized packets are rejected before queueing.
 - Stable delivery ordering for events with the same simulated arrival time.
