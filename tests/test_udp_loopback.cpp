@@ -127,3 +127,24 @@ NC_TEST(udp_loopback_socket_move_transfers_ownership_exactly_once) {
     NC_CHECK(datagram->payload == payload);
     NC_CHECK(replacement_port != 0U);
 }
+
+NC_TEST(udp_loopback_moved_from_sockets_reject_io_without_touching_native_handles) {
+    netchaos::UdpLoopbackSocket original;
+    netchaos::UdpLoopbackSocket moved{std::move(original)};
+
+    bool send_rejected = false;
+    bool receive_rejected = false;
+    try {
+        original.send_to(moved.local_port(), {});
+    } catch (const std::logic_error&) {
+        send_rejected = true;
+    }
+    try {
+        (void)original.receive_for(std::chrono::milliseconds{0});
+    } catch (const std::logic_error&) {
+        receive_rejected = true;
+    }
+
+    NC_CHECK(send_rejected);
+    NC_CHECK(receive_rejected);
+}

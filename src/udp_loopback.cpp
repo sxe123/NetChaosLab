@@ -57,6 +57,12 @@ void close_socket(NativeSocket socket) noexcept {
     (void)closesocket(socket);
 }
 
+void ensure_socket_open(std::uintptr_t handle) {
+    if (handle == invalid_socket_handle) {
+        throw std::logic_error("operation on a moved-from UDP loopback socket");
+    }
+}
+
 bool socket_failed(int result) noexcept {
     return result == SOCKET_ERROR;
 }
@@ -75,6 +81,12 @@ int last_socket_error() noexcept {
 
 void close_socket(NativeSocket socket) noexcept {
     (void)::close(socket);
+}
+
+void ensure_socket_open(std::uintptr_t handle) {
+    if (handle == invalid_socket_handle) {
+        throw std::logic_error("operation on a moved-from UDP loopback socket");
+    }
 }
 
 bool socket_failed(int result) noexcept {
@@ -195,6 +207,7 @@ std::uint16_t UdpLoopbackSocket::local_port() const noexcept {
 void UdpLoopbackSocket::send_to(
     std::uint16_t destination_port,
     std::span<const std::byte> payload) const {
+    ensure_socket_open(native_handle_);
     if (destination_port == 0U) {
         throw std::invalid_argument("destination UDP port must be non-zero");
     }
@@ -239,6 +252,7 @@ void UdpLoopbackSocket::send_to(
 std::optional<UdpDatagram> UdpLoopbackSocket::receive_for(
     std::chrono::milliseconds timeout,
     std::size_t max_payload_bytes) const {
+    ensure_socket_open(native_handle_);
     if (timeout < std::chrono::milliseconds::zero() ||
         timeout > max_receive_timeout) {
         throw std::invalid_argument(

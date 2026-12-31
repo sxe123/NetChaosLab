@@ -1,6 +1,6 @@
 # UDP loopback adapter
 
-`UdpLoopbackSocket` is a non-copyable, movable RAII wrapper around a synchronous IPv4 UDP endpoint bound exclusively to `127.0.0.1`. Move operations transfer the native socket handle and invalidate the source object. The operating system assigns an ephemeral local port. No remote interface or wildcard address is opened.
+`UdpLoopbackSocket` is a non-copyable, movable RAII wrapper around a synchronous IPv4 UDP endpoint bound exclusively to `127.0.0.1`. Move operations transfer the native socket handle and invalidate the source object. Calling send or receive on a moved-from object throws `std::logic_error`. The operating system assigns an ephemeral local port. No remote interface or wildcard address is opened.
 
 ## API
 
