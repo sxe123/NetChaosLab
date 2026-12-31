@@ -383,7 +383,8 @@ int main(int argc, char** argv) {
     byte_queue_limited.base_latency = std::chrono::milliseconds{100};
     byte_queue_limited.jitter = netchaos::SimTime{0};
     byte_queue_limited.reorder_delay = netchaos::SimTime{0};
-    byte_queue_limited.max_pending_bytes = options.payload_bytes * 1024U;
+    byte_queue_limited.max_pending_bytes = std::min<std::size_t>(
+        128U * 1024U, options.payload_bytes * 1024U);
 
     netchaos::FaultProfile bandwidth_limited;
     bandwidth_limited.base_latency = netchaos::SimTime{0};
