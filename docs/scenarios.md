@@ -23,3 +23,29 @@ netchaos-cli --packets 5000 --seed 9191 --corruption 0.01 --trace corruption-run
 ```
 
 These are example inputs, not claims about measured real-world networks.
+
+
+## JSON scenario files
+
+The CLI accepts a reusable numeric profile through `--scenario FILE`. The repository includes `scenarios/unstable-wifi.json`. All keys are optional; omitted values retain the CLI defaults.
+
+```json
+{
+  "packets": 30000,
+  "payload_bytes": 1200,
+  "seed": 2026,
+  "loss": 0.015,
+  "duplicate": 0.001,
+  "corruption": 0.0,
+  "reorder": 0.03,
+  "latency_ms": 35,
+  "jitter_ms": 25,
+  "reorder_delay_ms": 90,
+  "bandwidth_kib": 256,
+  "max_packet_bytes": 65536
+}
+```
+
+Supported fields: `packets`, `payload_bytes`, `seed`, `loss`, `duplicate`, `corruption`, `reorder`, `latency_ms`, `jitter_ms`, `reorder_delay_ms`, `bandwidth_kib`, and `max_packet_bytes`.
+
+Values must be JSON numbers. Integer fields reject fractions and negative values. Probabilities must be finite and within `[0, 1]`. Duplicate and unknown keys, malformed JSON, packet sizes above the configured maximum, and files larger than 1 MiB are rejected. CLI options are applied after the scenario file and therefore override matching scenario values.

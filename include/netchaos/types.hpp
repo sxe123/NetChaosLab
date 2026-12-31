@@ -15,7 +15,7 @@ struct FaultProfile {
  std::size_t max_packet_bytes{64U*1024U};
 };
 struct NetworkStats {
- std::uint64_t submitted{}, dropped{}, duplicated{}, corrupted{}, delivered{}, bytes_submitted{}, bytes_delivered{};
+ std::uint64_t submitted{}, rejected{}, dropped{}, duplicated{}, corrupted{}, delivered{}, bytes_submitted{}, bytes_delivered{};
  std::size_t peak_pending{};
 };
 enum class TraceKind { submitted, dropped, queued, duplicated, corrupted, delivered, rejected };

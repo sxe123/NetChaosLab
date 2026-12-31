@@ -1,46 +1,204 @@
 #include "netchaos/virtual_network.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
-namespace netchaos { namespace {
+#include <utility>
+
+namespace netchaos {
+namespace {
+
 void validate_profile(const FaultProfile& p) {
- const auto valid=[](double v){return std::isfinite(v)&&v>=0.0&&v<=1.0;};
- if(!valid(p.loss_rate)||!valid(p.duplicate_rate)||!valid(p.corruption_rate)||!valid(p.reorder_rate)) throw std::invalid_argument("fault probabilities must be finite values in [0, 1]");
- if(p.base_latency<SimTime::zero()||p.jitter<SimTime::zero()||p.reorder_delay<SimTime::zero()) throw std::invalid_argument("latency and jitter durations cannot be negative");
- if(p.max_packet_bytes==0) throw std::invalid_argument("max_packet_bytes must be greater than zero");
+    const auto valid = [](double value) {
+        return std::isfinite(value) && value >= 0.0 && value <= 1.0;
+    };
+
+    if (!valid(p.loss_rate) || !valid(p.duplicate_rate) ||
+        !valid(p.corruption_rate) || !valid(p.reorder_rate)) {
+        throw std::invalid_argument("fault probabilities must be finite values in [0, 1]");
+    }
+    if (p.base_latency < SimTime::zero() || p.jitter < SimTime::zero() ||
+        p.reorder_delay < SimTime::zero()) {
+        throw std::invalid_argument("latency and jitter durations cannot be negative");
+    }
+    if (p.max_packet_bytes == 0) {
+        throw std::invalid_argument("max_packet_bytes must be greater than zero");
+    }
 }
+
+// Keep the virtual clock defined even when a stress test approaches the
+// maximum representable nanosecond timestamp.
+SimTime add_saturated(SimTime left, SimTime right) noexcept {
+    using Rep = SimTime::rep;
+    const Rep a = left.count();
+    const Rep b = right.count();
+    const Rep max_value = std::numeric_limits<Rep>::max();
+    const Rep min_value = std::numeric_limits<Rep>::min();
+
+    if (b > 0 && a > max_value - b) {
+        return SimTime::max();
+    }
+    if (b < 0 && a < min_value - b) {
+        return SimTime::min();
+    }
+    return SimTime{a + b};
 }
-VirtualNetwork::VirtualNetwork(FaultProfile p,std::uint64_t seed):profile_(p),rng_(seed){validate_profile(profile_);}
-bool VirtualNetwork::chance(double p) noexcept{return p>0.0&&rng_.unit_interval()<p;}
+
+} // namespace
+
+VirtualNetwork::VirtualNetwork(FaultProfile p, std::uint64_t seed)
+    : profile_(p), rng_(seed) {
+    validate_profile(profile_);
+}
+
+bool VirtualNetwork::chance(double probability) noexcept {
+    return probability > 0.0 && rng_.unit_interval() < probability;
+}
+
 SimTime VirtualNetwork::random_jitter() noexcept {
- if(profile_.jitter==SimTime::zero())return SimTime::zero();
- const auto n=profile_.jitter.count(); const auto f=rng_.unit_interval()*2.0-1.0;
- return SimTime{static_cast<std::int64_t>(f*static_cast<double>(n))};
+    if (profile_.jitter == SimTime::zero()) {
+        return SimTime::zero();
+    }
+
+    const auto range = profile_.jitter.count();
+    const auto factor = static_cast<long double>(rng_.unit_interval()) * 2.0L - 1.0L;
+    const auto sample = factor * static_cast<long double>(range);
+    const auto limit = static_cast<long double>(range);
+
+    // Clamp before conversion: on platforms where long double has double
+    // precision, INT64_MAX may round up to 2^63.
+    if (sample >= limit) return SimTime{range};
+    if (sample <= -limit) return SimTime{-range};
+    return SimTime{static_cast<std::int64_t>(sample)};
 }
+
 SimTime VirtualNetwork::serialization_time(std::size_t bytes) const noexcept {
- if(profile_.bandwidth_bytes_per_second==0)return SimTime::zero();
- const long double n=(static_cast<long double>(bytes)*1'000'000'000.0L)/static_cast<long double>(profile_.bandwidth_bytes_per_second);
- return SimTime{static_cast<std::int64_t>(std::min(n,static_cast<long double>(std::numeric_limits<std::int64_t>::max())))};
+    if (profile_.bandwidth_bytes_per_second == 0) {
+        return SimTime::zero();
+    }
+
+    const long double nanoseconds =
+        (static_cast<long double>(bytes) * 1'000'000'000.0L) /
+        static_cast<long double>(profile_.bandwidth_bytes_per_second);
+    const auto max_value =
+        static_cast<long double>(std::numeric_limits<std::int64_t>::max());
+
+    // Use a comparison before casting. This also protects MSVC, where
+    // long double has the same precision as double and INT64_MAX rounds up.
+    if (nanoseconds >= max_value) {
+        return SimTime::max();
+    }
+    return SimTime{static_cast<std::int64_t>(nanoseconds)};
 }
-void VirtualNetwork::emit(TraceKind k,SimTime t,const Packet& p,std::string d){if(trace_sink_)trace_sink_(TraceEvent{k,t,p.id,p.source,p.destination,p.sequence,p.payload.size(),std::move(d)});}
-void VirtualNetwork::queue_packet(Packet p,SimTime now,SimTime extra,bool copy){
- const SimTime start=std::max(now,next_transmit_time_),tx=serialization_time(p.payload.size()); next_transmit_time_=start+tx;
- SimTime delay=profile_.base_latency+random_jitter()+extra;if(delay<SimTime::zero())delay=SimTime::zero();
- const SimTime due=start+tx+delay;const Packet snapshot=p;events_.push(Event{due,next_event_order_++,std::move(p),now});
- stats_.peak_pending=std::max(stats_.peak_pending,events_.size());emit(copy?TraceKind::duplicated:TraceKind::queued,now,snapshot,copy?"duplicate scheduled":"scheduled for delivery");
+
+void VirtualNetwork::emit(TraceKind kind, SimTime time, const Packet& packet,
+                          std::string detail) {
+    if (trace_sink_) {
+        trace_sink_(TraceEvent{kind, time, packet.id, packet.source, packet.destination,
+                               packet.sequence, packet.payload.size(), std::move(detail)});
+    }
 }
-bool VirtualNetwork::send(Packet p,SimTime now){
- ++stats_.submitted;stats_.bytes_submitted+=static_cast<std::uint64_t>(p.payload.size());emit(TraceKind::submitted,now,p);
- if(p.payload.size()>profile_.max_packet_bytes){emit(TraceKind::rejected,now,p,"packet exceeds max_packet_bytes");return false;}
- if(chance(profile_.loss_rate)){++stats_.dropped;emit(TraceKind::dropped,now,p,"simulated packet loss");return true;}
- if(chance(profile_.corruption_rate)&&!p.payload.empty()){const auto i=static_cast<std::size_t>(rng_.next_u32())%p.payload.size();const auto m=static_cast<unsigned char>(1U<<(rng_.next_u32()%8U));p.payload[i]^=static_cast<std::byte>(m);++stats_.corrupted;emit(TraceKind::corrupted,now,p,"payload bit flipped");}
- SimTime reorder{0};if(chance(profile_.reorder_rate)&&profile_.reorder_delay>SimTime::zero()){const auto max=profile_.reorder_delay.count();const auto sampled=static_cast<std::int64_t>(rng_.unit_interval()*(static_cast<double>(max)+1.0));reorder=SimTime{std::min(sampled,max)};}
- queue_packet(p,now,reorder,false);if(chance(profile_.duplicate_rate)){++stats_.duplicated;queue_packet(std::move(p),now,reorder,true);}return true;
+
+void VirtualNetwork::queue_packet(Packet packet, SimTime now, SimTime extra_delay,
+                                  bool duplicate_copy) {
+    const SimTime start = std::max(now, next_transmit_time_);
+    const SimTime tx = serialization_time(packet.payload.size());
+
+    next_transmit_time_ = add_saturated(start, tx);
+
+    SimTime delay = add_saturated(profile_.base_latency, random_jitter());
+    delay = add_saturated(delay, extra_delay);
+    if (delay < SimTime::zero()) {
+        delay = SimTime::zero();
+    }
+
+    const SimTime due = add_saturated(add_saturated(start, tx), delay);
+    const Packet snapshot = packet;
+    events_.push(Event{due, next_event_order_++, std::move(packet), now});
+
+    stats_.peak_pending = std::max(stats_.peak_pending, events_.size());
+    emit(duplicate_copy ? TraceKind::duplicated : TraceKind::queued, now, snapshot,
+         duplicate_copy ? "duplicate scheduled" : "scheduled for delivery");
 }
-std::vector<Delivery> VirtualNetwork::receive_ready(SimTime now){
- std::vector<Delivery> out;while(!events_.empty()&&events_.top().due<=now){Event e=events_.top();events_.pop();++stats_.delivered;stats_.bytes_delivered+=static_cast<std::uint64_t>(e.packet.payload.size());emit(TraceKind::delivered,e.due,e.packet);out.push_back(Delivery{std::move(e.packet),e.sent_at,e.due});}return out;
+
+bool VirtualNetwork::send(Packet packet, SimTime now) {
+    ++stats_.submitted;
+    stats_.bytes_submitted += static_cast<std::uint64_t>(packet.payload.size());
+    emit(TraceKind::submitted, now, packet);
+
+    if (packet.payload.size() > profile_.max_packet_bytes) {
+        ++stats_.rejected;
+        emit(TraceKind::rejected, now, packet, "packet exceeds max_packet_bytes");
+        return false;
+    }
+
+    if (chance(profile_.loss_rate)) {
+        ++stats_.dropped;
+        emit(TraceKind::dropped, now, packet, "simulated packet loss");
+        return true;
+    }
+
+    if (chance(profile_.corruption_rate) && !packet.payload.empty()) {
+        const auto index =
+            static_cast<std::size_t>(rng_.next_u32()) % packet.payload.size();
+        const auto mask =
+            static_cast<unsigned char>(1U << (rng_.next_u32() % 8U));
+        packet.payload[index] ^= static_cast<std::byte>(mask);
+        ++stats_.corrupted;
+        emit(TraceKind::corrupted, now, packet, "payload bit flipped");
+    }
+
+    SimTime reorder{0};
+    if (chance(profile_.reorder_rate) && profile_.reorder_delay > SimTime::zero()) {
+        const auto max_delay = profile_.reorder_delay.count();
+        // Multiplying by max_delay (rather than max_delay + 1) avoids
+        // converting an out-of-range floating-point value to int64_t.
+        const long double sample =
+            static_cast<long double>(max_delay) *
+            static_cast<long double>(rng_.unit_interval());
+        const auto sampled = sample >= static_cast<long double>(max_delay)
+                                 ? max_delay
+                                 : static_cast<std::int64_t>(sample);
+        reorder = SimTime{sampled};
+    }
+
+    queue_packet(packet, now, reorder, false);
+    if (chance(profile_.duplicate_rate)) {
+        ++stats_.duplicated;
+        queue_packet(std::move(packet), now, reorder, true);
+    }
+    return true;
 }
-void VirtualNetwork::set_trace_sink(TraceSink s){trace_sink_=std::move(s);}
-void VirtualNetwork::reset(FaultProfile p,std::uint64_t seed){validate_profile(p);profile_=p;rng_=SeededRng(seed);stats_={};events_={};next_event_order_=0;next_transmit_time_=SimTime::zero();}
+
+std::vector<Delivery> VirtualNetwork::receive_ready(SimTime now) {
+    std::vector<Delivery> output;
+    while (!events_.empty() && events_.top().due <= now) {
+        Event event = events_.top();
+        events_.pop();
+
+        ++stats_.delivered;
+        stats_.bytes_delivered +=
+            static_cast<std::uint64_t>(event.packet.payload.size());
+        emit(TraceKind::delivered, event.due, event.packet);
+        output.push_back(
+            Delivery{std::move(event.packet), event.sent_at, event.due});
+    }
+    return output;
 }
+
+void VirtualNetwork::set_trace_sink(TraceSink sink) {
+    trace_sink_ = std::move(sink);
+}
+
+void VirtualNetwork::reset(FaultProfile profile, std::uint64_t seed) {
+    validate_profile(profile);
+    profile_ = profile;
+    rng_ = SeededRng(seed);
+    stats_ = {};
+    events_ = {};
+    next_event_order_ = 0;
+    next_transmit_time_ = SimTime::zero();
+}
+
+} // namespace netchaos
