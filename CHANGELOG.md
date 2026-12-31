@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Reject endpoint reports containing deliveries for unknown routes and preserve existing files when invalid reports are written.
 - Extend the endpoint example to emit aggregate and per-route JSON diagnostics.
 - Add locale regression tests and conditional null/value constraints to endpoint summary JSON Schema latency fields.
 - Wire the endpoint network summary API, tests, public umbrella include, and route-summary JSON Schema into the default build.

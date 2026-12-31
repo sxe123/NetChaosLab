@@ -2,6 +2,9 @@
 #include "test_framework.hpp"
 
 #include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <locale>
 #include <sstream>
 #include <stdexcept>
@@ -151,3 +154,56 @@ NC_TEST(endpoint_summary_json_is_locale_independent_and_preserves_stream_state) 
     NC_CHECK(output.width() == 12);
 }
 
+
+NC_TEST(endpoint_network_summary_rejects_delivery_for_unknown_route) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 1};
+    netchaos::Packet packet{1, 1, 2, 1, {std::byte{0x11}}};
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+
+    auto deliveries = network.receive_ready(netchaos::SimTime::max());
+    NC_CHECK(deliveries.size() == 1U);
+    deliveries.front().packet.destination = 99U;
+
+    bool threw = false;
+    try {
+        (void)netchaos::make_endpoint_network_summary(
+            1U, 1U, network, deliveries);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw);
+}
+
+NC_TEST(endpoint_network_summary_path_writer_preserves_existing_file_on_invalid_summary) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 1};
+    const auto summary = netchaos::make_endpoint_network_summary(
+        1U, 0U, network, {});
+    auto invalid = summary;
+    invalid.schema_version = 2U;
+
+    const auto path = std::filesystem::temp_directory_path() /
+        "netchaoslab-invalid-endpoint-summary.json";
+    {
+        std::ofstream initial(path, std::ios::binary);
+        NC_CHECK(static_cast<bool>(initial));
+        initial << "preserve this endpoint report";
+        NC_CHECK(static_cast<bool>(initial));
+    }
+
+    bool threw = false;
+    try {
+        netchaos::write_endpoint_network_summary_json(invalid, path);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    std::ifstream input(path, std::ios::binary);
+    const std::string contents{
+        std::istreambuf_iterator<char>{input},
+        std::istreambuf_iterator<char>{}};
+    std::error_code error;
+    (void)std::filesystem::remove(path, error);
+
+    NC_CHECK(threw);
+    NC_CHECK(contents == "preserve this endpoint report");
+}
