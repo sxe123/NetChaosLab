@@ -25,7 +25,7 @@ It is intentionally transport-agnostic: it does not replace ENet, GameNetworking
 - Independent per-endpoint, per-direction links through the `EndpointNetwork` API, each with its own latency, loss, bandwidth, queue, and deterministic random stream.
 - Detached per-route snapshots and route-aware JSON summaries with per-link loss, throughput counters, and latency percentiles.
 - Localhost-only IPv4 UDP loopback sockets for exercising real packet codecs and datagram boundaries.
-- Versioned JSON simulation summary reports with packet counters, fault-profile settings, loss rate, and latency percentiles.
+- Versioned JSON simulation summary reports with packet counters, fault-profile settings, overall loss rate, separately counted burst-state drops, and latency percentiles.
 - Optional Clang/libFuzzer targets for JSONL traces, scenario files, single-link simulation state, and multi-endpoint route isolation.
 - Optional, dependency-free benchmark executable for reproducible simulator-throughput measurements.
 - Dependency-free CMake build and test suite.

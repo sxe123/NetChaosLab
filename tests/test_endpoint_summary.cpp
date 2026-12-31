@@ -291,3 +291,27 @@ NC_TEST(endpoint_summary_aggregates_burst_drop_counts_across_routes) {
     NC_CHECK(summary.routes.size() == 1U);
     NC_CHECK(summary.routes.front().stats.burst_dropped == 3U);
 }
+
+NC_TEST(endpoint_summary_json_reports_aggregate_and_route_burst_drop_counters) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 11U};
+    netchaos::FaultProfile profile;
+    profile.loss_burst_enter_rate = 1.0;
+    profile.loss_burst_exit_rate = 0.0;
+    profile.loss_burst_rate = 1.0;
+    network.set_link_profile(4U, 5U, profile);
+
+    for (std::uint64_t id = 1U; id <= 2U; ++id) {
+        netchaos::Packet packet{id, 4U, 5U,
+                                static_cast<std::uint32_t>(id), {}};
+        NC_CHECK(network.send(std::move(packet), netchaos::SimTime{
+            static_cast<std::int64_t>(id)}));
+    }
+    const auto deliveries = network.receive_ready(netchaos::SimTime::max());
+    const auto summary = netchaos::make_endpoint_network_summary(
+        11U, 2U, network, deliveries);
+    std::ostringstream output;
+    netchaos::write_endpoint_network_summary_json(summary, output);
+    const std::string json = output.str();
+
+    NC_CHECK(json.find("\"burst_dropped\":2") != std::string::npos);
+}

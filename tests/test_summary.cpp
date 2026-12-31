@@ -348,3 +348,12 @@ NC_TEST(summary_json_includes_gilbert_elliott_profile_settings) {
     NC_CHECK(json.find("\"loss_burst_rate\": 0.90000000000000002") != std::string::npos ||
              json.find("\"loss_burst_rate\": 0.9") != std::string::npos);
 }
+
+NC_TEST(summary_json_reports_the_burst_dropped_packet_counter) {
+    netchaos::NetworkStats stats;
+    const auto summary = netchaos::make_simulation_summary(
+        1U, 0U, 0U, netchaos::FaultProfile{}, stats, {});
+    std::ostringstream output;
+    netchaos::write_summary_json(summary, output);
+    NC_CHECK(output.str().find("\"burst_dropped\": 0") != std::string::npos);
+}
