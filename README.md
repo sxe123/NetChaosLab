@@ -44,6 +44,21 @@ ctest --test-dir build --output-on-failure
 
 The library has no third-party runtime dependencies. Build and run `netchaos-endpoints-example` to see a two-way route simulation that writes a per-route JSON report.
 
+### Correlated packet-loss bursts
+
+The independent `--loss` model remains the default. To simulate clustered packet drops, enable the two-state Gilbert-Elliott model:
+
+```bash
+./build/netchaos-cli --packets 30000 --seed 2026 \
+  --loss 0.002 \
+  --loss-burst-enter 0.08 \
+  --loss-burst-exit 0.25 \
+  --loss-burst-rate 0.9 \
+  --summary-json burst-report.json
+```
+
+The enter rate controls good-to-bad transitions; the exit rate controls bad-to-good transitions. The good state uses `--loss`, while the bad state uses `--loss-burst-rate`. A zero enter rate disables burst mode and preserves the legacy independent-loss sequence.
+
 ## Run a simulation
 
 ```bash

@@ -26,6 +26,17 @@ Trace sinks receive events synchronously at the point each event is emitted. JSO
 
 The JSONL reader validates the complete record schema and numeric ranges. File input is bounded to 64 MiB, each record to 1 MiB, and one million events per trace. The replay API is an event-history player, not a packet-level simulator: trace records do not include payload contents.
 
+## Correlated loss model
+
+By default, `loss_rate` is an independent per-packet Bernoulli loss probability. The optional Gilbert-Elliott mode introduces two states per directed link:
+
+- **Good state:** packets use `loss_rate`; the link enters the bad state with probability `loss_burst_enter_rate` before each accepted packet.
+- **Bad state:** packets use `loss_burst_rate`; the link returns to good with probability `loss_burst_exit_rate` before each accepted packet.
+
+Transition probabilities are sampled once per accepted packet, before that packet's loss decision. A hard-rejected oversized packet does not advance the state machine. Each `VirtualNetwork` owns its own state, so EndpointNetwork routes do not share burst state. `reset()` clears the state and re-seeds the link.
+
+The default enter probability is zero. In that configuration the state machine takes no extra random draws, preserving the prior independent-loss RNG stream exactly.
+
 ## Counters
 `submitted` counts every call to `send()`. A packet rejected by a hard limit increments `rejected` and returns `false`; a packet accepted and then dropped by the simulated link increments `dropped` and returns `true`. CLI loss percentage is calculated from accepted packets (`submitted - rejected`), so configuration-limit rejections are not reported as network loss.
 

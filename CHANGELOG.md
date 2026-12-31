@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Document Gilbert-Elliott transition timing and enable burst-loss settings in the unstable-Wi-Fi sample profile.
 - Add a two-state Gilbert-Elliott burst-loss model with deterministic good/bad transitions.
 - Ignore the generated endpoint report and benchmark CSV/environment artifacts in the repository root.
 - Extend the optional benchmark with a 64-route EndpointNetwork topology to measure multi-link delivery merging.

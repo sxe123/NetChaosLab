@@ -296,3 +296,22 @@ NC_TEST(gilbert_elliott_defaults_preserve_legacy_independent_loss_behavior) {
     NC_CHECK(first.stats().dropped == second.stats().dropped);
     NC_CHECK(first.stats().delivered == second.stats().delivered);
 }
+
+NC_TEST(virtual_network_rejects_invalid_gilbert_elliott_probabilities) {
+    const auto rejects = [](double enter, double exit, double burst_loss) {
+        netchaos::FaultProfile profile;
+        profile.loss_burst_enter_rate = enter;
+        profile.loss_burst_exit_rate = exit;
+        profile.loss_burst_rate = burst_loss;
+        try {
+            netchaos::VirtualNetwork network{profile, 1U};
+            return false;
+        } catch (const std::invalid_argument&) {
+            return true;
+        }
+    };
+
+    NC_CHECK(rejects(-0.1, 0.1, 1.0));
+    NC_CHECK(rejects(0.1, 1.1, 1.0));
+    NC_CHECK(rejects(0.1, 0.1, 1.5));
+}
