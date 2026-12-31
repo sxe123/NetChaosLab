@@ -86,6 +86,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
         1U + static_cast<std::size_t>(input.next());
     profile.max_pending_packets =
         static_cast<std::size_t>(input.next_u32() % 33U);
+    profile.max_pending_bytes =
+        static_cast<std::size_t>(input.next_u32() % 65537U);
 
     netchaos::VirtualNetwork network{profile, seed};
     std::vector<netchaos::TraceEvent> trace;

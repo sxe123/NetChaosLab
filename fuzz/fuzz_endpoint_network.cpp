@@ -121,6 +121,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
             1U + static_cast<std::size_t>(input.next());
         profile.max_pending_packets =
             static_cast<std::size_t>(input.next() % 9U);
+        profile.max_pending_bytes =
+            static_cast<std::size_t>(input.next_u32() % 32769U);
     }
 
     std::vector<InputRecord> records;

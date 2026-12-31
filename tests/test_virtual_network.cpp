@@ -136,6 +136,8 @@ NC_TEST(reset_clears_pending_events_and_statistics) {
     NC_CHECK(network.pending() == 0);
     NC_CHECK(network.stats().submitted == 0);
     NC_CHECK(network.stats().rejected == 0);
+    NC_CHECK(network.pending_bytes() == 0U);
+    NC_CHECK(network.stats().peak_pending_bytes == 1U);
     NC_CHECK(network.stats().queue_dropped == 0U);
     NC_CHECK(network.stats().duplicate_queue_dropped == 0U);
 }

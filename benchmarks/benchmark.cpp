@@ -29,6 +29,7 @@ struct Measurement {
     std::uint64_t bytes_delivered{};
     std::uint64_t queue_dropped{};
     std::uint64_t duplicate_queue_dropped{};
+    std::uint64_t peak_pending_bytes{};
 };
 
 struct Case {
@@ -144,7 +145,8 @@ Measurement measure(const Case& test_case, const Options& options,
         stats.delivered,
         stats.bytes_delivered,
         stats.queue_dropped,
-        stats.duplicate_queue_dropped
+        stats.duplicate_queue_dropped,
+        stats.peak_pending_bytes
     };
 }
 
@@ -234,7 +236,10 @@ Measurement measure_endpoint_grid(const Options& options,
     return Measurement{
         elapsed,
         stats.delivered,
-        stats.bytes_delivered
+        stats.bytes_delivered,
+        stats.queue_dropped,
+        stats.duplicate_queue_dropped,
+        stats.peak_pending_bytes
     };
 }
 
@@ -276,7 +281,8 @@ void run_endpoint_case(const Options& options) {
               << last.delivered << ','
               << last.bytes_delivered << ','
               << last.queue_dropped << ','
-              << last.duplicate_queue_dropped << '\n';
+              << last.duplicate_queue_dropped << ','
+              << last.peak_pending_bytes << '\n';
 }
 
 void run_case(const Case& test_case, const Options& options) {
@@ -372,6 +378,12 @@ int main(int argc, char** argv) {
     queue_limited.reorder_delay = netchaos::SimTime{0};
     queue_limited.max_pending_packets = 1024U;
 
+    netchaos::FaultProfile byte_queue_limited;
+    byte_queue_limited.base_latency = std::chrono::milliseconds{100};
+    byte_queue_limited.jitter = netchaos::SimTime{0};
+    byte_queue_limited.reorder_delay = netchaos::SimTime{0};
+    byte_queue_limited.max_pending_bytes = options.payload_bytes * 1024U;
+
     netchaos::FaultProfile bandwidth_limited;
     bandwidth_limited.base_latency = netchaos::SimTime{0};
     bandwidth_limited.jitter = netchaos::SimTime{0};
@@ -382,7 +394,8 @@ int main(int argc, char** argv) {
         {"baseline", baseline},
         {"unstable_wifi", unstable_wifi},
         {"bandwidth_limited_64KiBps", bandwidth_limited},
-        {"drop_tail_queue_1024", queue_limited}
+        {"drop_tail_queue_1024_packets", queue_limited},
+        {"drop_tail_queue_1K_packets_bytes", byte_queue_limited}
     };
 
     std::cerr << "# compiler: " << compiler_name() << '\n'
@@ -399,7 +412,7 @@ int main(int argc, char** argv) {
 
     std::cout << "case,packets,payload_bytes,repetitions,min_ms,median_ms,"
                  "submitted_packets_per_second,offered_MiB_per_second,"
-                 "delivered_packets,delivered_bytes,queue_dropped,duplicate_queue_dropped\n";
+                 "delivered_packets,delivered_bytes,queue_dropped,duplicate_queue_dropped,peak_pending_bytes\n";
 
     try {
         for (const auto& test_case : cases) {
