@@ -1,9 +1,11 @@
 #include "netchaos/endpoint_summary.hpp"
 #include "test_framework.hpp"
 
+#include <locale>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 NC_TEST(endpoint_network_summary_reports_aggregate_and_per_route_metrics) {
@@ -104,4 +106,54 @@ NC_TEST(endpoint_network_summary_writer_rejects_mutated_route_totals) {
         threw = true;
     }
     NC_CHECK(threw);
+}
+
+namespace {
+
+class EndpointCommaPunctuation : public std::numpunct<char> {
+protected:
+    char do_decimal_point() const override { return ','; }
+    char do_thousands_sep() const override { return '_'; }
+    std::string do_grouping() const override { return "\3"; }
+};
+
+} // namespace
+
+NC_TEST(endpoint_summary_json_is_locale_independent_and_preserves_stream_state) {
+    netchaos::FaultProfile defaults;
+    defaults.base_latency = netchaos::SimTime{0};
+    netchaos::EndpointNetwork network{defaults, 5};
+    netchaos::FaultProfile lossy;
+    lossy.loss_rate = 0.5;
+    network.set_link_profile(1, 10, lossy);
+
+    for (std::uint64_t i = 0U; i < 4U; ++i) {
+        netchaos::Packet packet{
+            i + 1U, 1U, 10U, static_cast<std::uint32_t>(i), {}};
+        (void)network.send(std::move(packet), netchaos::SimTime{
+            static_cast<std::int64_t>(i)});
+    }
+    const auto deliveries = network.receive_ready(netchaos::SimTime::max());
+    const auto summary = netchaos::make_endpoint_network_summary(
+        5U, 4U, network, deliveries);
+
+    std::ostringstream output;
+    const std::locale custom_locale(
+        std::locale::classic(), new EndpointCommaPunctuation);
+    output.imbue(custom_locale);
+    output.setf(std::ios_base::hex, std::ios_base::basefield);
+    output.fill('#');
+    output.width(12);
+    const auto original_flags = output.flags();
+
+    netchaos::write_endpoint_network_summary_json(summary, output);
+    const std::string json = output.str();
+
+    NC_CHECK(json.find("\\"loss_rate\\":0.5") != std::string::npos);
+    NC_CHECK(json.find("0,5") == std::string::npos);
+    NC_CHECK(json.find("0x") == std::string::npos);
+    NC_CHECK(output.getloc() == custom_locale);
+    NC_CHECK(output.flags() == original_flags);
+    NC_CHECK(output.fill() == '#');
+    NC_CHECK(output.width() == 12);
 }

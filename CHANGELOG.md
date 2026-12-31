@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Add locale regression tests and conditional null/value constraints to endpoint summary JSON Schema latency fields.
 - Wire the endpoint network summary API, tests, public umbrella include, and route-summary JSON Schema into the default build.
 - Clarify that EndpointLinkSnapshot is a detached value copy rather than live route state.
 - Expose deterministic detached per-route snapshots from EndpointNetwork for per-player diagnostics.
