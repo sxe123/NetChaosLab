@@ -211,3 +211,88 @@ NC_TEST(delivery_heap_moves_payloads_and_preserves_equal_time_fifo_order) {
     }
     NC_CHECK(network.pending() == 0U);
 }
+
+NC_TEST(gilbert_elliott_burst_loss_groups_drops_into_correlated_runs) {
+    netchaos::FaultProfile profile;
+    profile.loss_rate = 0.0;
+    profile.loss_burst_enter_rate = 1.0;
+    profile.loss_burst_exit_rate = 0.0;
+    profile.loss_burst_rate = 1.0;
+
+    netchaos::VirtualNetwork network{profile, 91};
+    for (std::uint64_t i = 0U; i < 8U; ++i) {
+        netchaos::Packet packet{i + 1U, 1U, 2U,
+                                static_cast<std::uint32_t>(i), {}};
+        NC_CHECK(network.send(std::move(packet), netchaos::SimTime{
+            static_cast<std::int64_t>(i)}));
+    }
+
+    NC_CHECK(network.stats().dropped == 8U);
+    NC_CHECK(network.pending() == 0U);
+    NC_CHECK(network.receive_ready(netchaos::SimTime::max()).empty());
+}
+
+NC_TEST(gilbert_elliott_exit_transition_returns_packets_to_good_state) {
+    netchaos::FaultProfile profile;
+    profile.loss_rate = 0.0;
+    profile.loss_burst_enter_rate = 1.0;
+    profile.loss_burst_exit_rate = 1.0;
+    profile.loss_burst_rate = 1.0;
+
+    netchaos::VirtualNetwork network{profile, 92};
+    for (std::uint64_t i = 0U; i < 4U; ++i) {
+        netchaos::Packet packet{i + 1U, 1U, 2U,
+                                static_cast<std::uint32_t>(i), {}};
+        NC_CHECK(network.send(std::move(packet), netchaos::SimTime{
+            static_cast<std::int64_t>(i)}));
+    }
+
+    NC_CHECK(network.stats().dropped == 2U);
+    const auto deliveries = network.receive_ready(netchaos::SimTime::max());
+    NC_CHECK(deliveries.size() == 2U);
+    NC_CHECK(deliveries[0].packet.id == 2U);
+    NC_CHECK(deliveries[1].packet.id == 4U);
+}
+
+NC_TEST(gilbert_elliott_reset_clears_the_bad_link_state) {
+    netchaos::FaultProfile burst;
+    burst.loss_burst_enter_rate = 1.0;
+    burst.loss_burst_exit_rate = 0.0;
+    burst.loss_burst_rate = 1.0;
+
+    netchaos::VirtualNetwork network{burst, 93};
+    netchaos::Packet first{1, 1, 2, 1, {}};
+    NC_CHECK(network.send(std::move(first), netchaos::SimTime{0}));
+    NC_CHECK(network.stats().dropped == 1U);
+
+    netchaos::FaultProfile reset_profile;
+    reset_profile.loss_rate = 0.0;
+    reset_profile.loss_burst_enter_rate = 0.0;
+    reset_profile.loss_burst_exit_rate = 0.0;
+    reset_profile.loss_burst_rate = 1.0;
+    network.reset(reset_profile, 94);
+
+    netchaos::Packet second{2, 1, 2, 2, {}};
+    NC_CHECK(network.send(std::move(second), netchaos::SimTime{0}));
+    NC_CHECK(network.stats().dropped == 0U);
+    NC_CHECK(network.receive_ready(netchaos::SimTime::max()).size() == 1U);
+}
+
+NC_TEST(gilbert_elliott_defaults_preserve_legacy_independent_loss_behavior) {
+    netchaos::FaultProfile legacy;
+    legacy.loss_rate = 0.35;
+    netchaos::FaultProfile explicit_disabled = legacy;
+    explicit_disabled.loss_burst_enter_rate = 0.0;
+
+    netchaos::VirtualNetwork first{legacy, 20261231};
+    netchaos::VirtualNetwork second{explicit_disabled, 20261231};
+    for (std::uint64_t i = 0U; i < 1000U; ++i) {
+        netchaos::Packet left{i + 1U, 1U, 2U,
+                              static_cast<std::uint32_t>(i), {}};
+        netchaos::Packet right = left;
+        (void)first.send(std::move(left), netchaos::SimTime{0});
+        (void)second.send(std::move(right), netchaos::SimTime{0});
+    }
+    NC_CHECK(first.stats().dropped == second.stats().dropped);
+    NC_CHECK(first.stats().delivered == second.stats().delivered);
+}

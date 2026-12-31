@@ -13,6 +13,11 @@ struct FaultProfile {
  SimTime base_latency{std::chrono::milliseconds(40)}, jitter{std::chrono::milliseconds(0)}, reorder_delay{std::chrono::milliseconds(80)};
  std::uint64_t bandwidth_bytes_per_second{0};
  std::size_t max_packet_bytes{64U*1024U};
+ // Two-state Gilbert-Elliott burst-loss model. A zero enter rate disables
+ // state transitions and preserves the legacy independent loss stream.
+ double loss_burst_enter_rate{0.0};
+ double loss_burst_exit_rate{0.1};
+ double loss_burst_rate{1.0};
 };
 struct NetworkStats {
  std::uint64_t submitted{}, rejected{}, dropped{}, duplicated{}, corrupted{}, delivered{}, bytes_submitted{}, bytes_delivered{};

@@ -28,5 +28,6 @@ private:
  FaultProfile profile_; SeededRng rng_; NetworkStats stats_; TraceSink trace_sink_;
  std::vector<Event> events_;
  std::uint64_t next_event_order_{0}; SimTime next_transmit_time_{0};
+ bool loss_burst_active_{false};
 };
 }

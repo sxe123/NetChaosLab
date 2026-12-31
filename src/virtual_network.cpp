@@ -15,7 +15,9 @@ void validate_profile(const FaultProfile& p) {
     };
 
     if (!valid(p.loss_rate) || !valid(p.duplicate_rate) ||
-        !valid(p.corruption_rate) || !valid(p.reorder_rate)) {
+        !valid(p.corruption_rate) || !valid(p.reorder_rate) ||
+        !valid(p.loss_burst_enter_rate) || !valid(p.loss_burst_exit_rate) ||
+        !valid(p.loss_burst_rate)) {
         throw std::invalid_argument("fault probabilities must be finite values in [0, 1]");
     }
     if (p.base_latency < SimTime::zero() || p.jitter < SimTime::zero() ||
@@ -146,9 +148,25 @@ bool VirtualNetwork::send(Packet packet, SimTime now) {
         return false;
     }
 
-    if (chance(profile_.loss_rate)) {
+    // Gilbert-Elliott transition: the good state enters a burst with
+    // loss_burst_enter_rate; the bad state returns to good with
+    // loss_burst_exit_rate. A disabled enter rate performs no extra RNG draw.
+    if (loss_burst_active_) {
+        if (chance(profile_.loss_burst_exit_rate)) {
+            loss_burst_active_ = false;
+        }
+    } else if (profile_.loss_burst_enter_rate > 0.0 &&
+               chance(profile_.loss_burst_enter_rate)) {
+        loss_burst_active_ = true;
+    }
+
+    const double packet_loss_rate =
+        loss_burst_active_ ? profile_.loss_burst_rate : profile_.loss_rate;
+    if (chance(packet_loss_rate)) {
         ++stats_.dropped;
-        emit(TraceKind::dropped, now, packet, "simulated packet loss");
+        emit(TraceKind::dropped, now, packet,
+             loss_burst_active_ ? "Gilbert-Elliott burst loss"
+                                : "simulated packet loss");
         return true;
     }
 
@@ -224,6 +242,7 @@ void VirtualNetwork::reset(FaultProfile profile, std::uint64_t seed) {
     events_.clear();
     next_event_order_ = 0;
     next_transmit_time_ = SimTime::zero();
+    loss_burst_active_ = false;
 }
 
 } // namespace netchaos
