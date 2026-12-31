@@ -99,6 +99,28 @@ if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${minimum_type}" STREQUAL "NU
     message(FATAL_ERROR "missing latency values must be JSON null")
 endif()
 
+# Deterministic burst profile: every packet enters the bad state and remains
+# there, so all drops must be attributed to the burst-loss counter.
+set(burst_report "${NETCHAOS_TEST_DIR}/burst-loss.json")
+run_cli("0"
+    --packets 4
+    --seed 19
+    --loss 0
+    --loss-burst-enter 1
+    --loss-burst-exit 0
+    --loss-burst-rate 1
+    --summary-json "${burst_report}"
+)
+file(READ "${burst_report}" burst_json)
+string(JSON burst_total ERROR_VARIABLE json_error GET "${burst_json}" packets dropped)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${burst_total}" STREQUAL "4")
+    message(FATAL_ERROR "burst profile should drop all four packets")
+endif()
+string(JSON burst_count ERROR_VARIABLE json_error GET "${burst_json}" packets burst_dropped)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${burst_count}" STREQUAL "4")
+    message(FATAL_ERROR "burst_dropped counter should be four: ${json_error}")
+endif()
+
 # Trace and summary paths may not alias one another, even through '..'.
 file(MAKE_DIRECTORY "${NETCHAOS_TEST_DIR}/sub")
 set(alias_path "${NETCHAOS_TEST_DIR}/alias.json")

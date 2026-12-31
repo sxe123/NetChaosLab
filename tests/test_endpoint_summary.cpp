@@ -40,6 +40,7 @@ NC_TEST(endpoint_network_summary_reports_aggregate_and_per_route_metrics) {
     NC_CHECK(summary.requested_packets == 2U);
     NC_CHECK(summary.stats.submitted == 2U);
     NC_CHECK(summary.stats.dropped == 1U);
+    NC_CHECK(summary.stats.burst_dropped == 0U);
     NC_CHECK(summary.stats.delivered == 1U);
     NC_CHECK(summary.stats.bytes_submitted == 3U);
     NC_CHECK(summary.stats.bytes_delivered == 2U);
@@ -55,6 +56,7 @@ NC_TEST(endpoint_network_summary_reports_aggregate_and_per_route_metrics) {
     NC_CHECK(summary.routes[1].source == 2U);
     NC_CHECK(summary.routes[1].destination == 20U);
     NC_CHECK(summary.routes[1].stats.dropped == 1U);
+    NC_CHECK(summary.routes[1].stats.burst_dropped == 0U);
     NC_CHECK(summary.routes[1].latency.sample_count == 0U);
 
     std::ostringstream output;
