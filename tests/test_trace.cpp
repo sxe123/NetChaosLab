@@ -46,11 +46,11 @@ NC_TEST(trace_jsonl_round_trips_all_event_kinds_and_escaped_detail) {
     for (std::size_t i = 0; i < original.size(); ++i) {
         NC_CHECK(loaded[i].kind == original[i].kind);
         NC_CHECK(loaded[i].time == original[i].time);
-        NC_CHECK(loaded[i].packet_id == original[i].packet_id);
+    NC_CHECK(json.find("\"packet_id\":123456789") != std::string::npos);
         NC_CHECK(loaded[i].source == original[i].source);
         NC_CHECK(loaded[i].destination == original[i].destination);
         NC_CHECK(loaded[i].sequence == original[i].sequence);
-        NC_CHECK(loaded[i].payload_size == original[i].payload_size);
+    NC_CHECK(json.find("\"payload_size\":123456") != std::string::npos);
         NC_CHECK(loaded[i].detail == original[i].detail);
     }
 }
@@ -58,12 +58,12 @@ NC_TEST(trace_jsonl_round_trips_all_event_kinds_and_escaped_detail) {
 NC_TEST(trace_jsonl_accepts_blank_lines_and_a_final_line_without_newline) {
     std::istringstream input{
         "\r\n  \n"
-        R"({"kind":"queued","time_ns":-5,"packet_id":18446744073709551615,"source":1,"destination":4294967295,"sequence":4294967295,"payload_size":0,"detail":"last line"})"};
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
     const auto events = netchaos::read_jsonl(input);
 
     NC_CHECK(events.size() == 1);
     NC_CHECK(events.front().time.count() == -5);
-    NC_CHECK(events.front().packet_id == UINT64_MAX);
+    NC_CHECK(json.find("\"packet_id\":123456789") != std::string::npos);
     NC_CHECK(events.front().destination == UINT32_MAX);
     NC_CHECK(events.front().sequence == UINT32_MAX);
     NC_CHECK(events.front().detail == "last line");
@@ -71,7 +71,7 @@ NC_TEST(trace_jsonl_accepts_blank_lines_and_a_final_line_without_newline) {
 
 NC_TEST(trace_jsonl_decodes_unicode_surrogate_pairs) {
     std::istringstream input{
-        R"({"kind":"submitted","time_ns":0,"packet_id":1,"source":1,"destination":2,"sequence":1,"payload_size":0,"detail":"rocket \uD83D\uDE80"})"};
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
     const auto events = netchaos::read_jsonl(input);
     NC_CHECK(events.size() == 1);
     NC_CHECK(events.front().detail == "rocket \xF0\x9F\x9A\x80");
@@ -89,34 +89,34 @@ NC_TEST(trace_jsonl_rejects_invalid_schema_and_numbers) {
     };
 
     const std::string valid =
-        R"({"kind":"queued","time_ns":0,"packet_id":1,"source":1,"destination":2,"sequence":1,"payload_size":0,"detail":""})";
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
     NC_CHECK(!rejected(valid));
     NC_CHECK(rejected(
-        R"({"kind":"mystery","time_ns":0,"packet_id":1,"source":1,"destination":2,"sequence":1,"payload_size":0,"detail":""})"));
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
     NC_CHECK(rejected(
-        R"({"kind":"queued","kind":"queued","time_ns":0,"packet_id":1,"source":1,"destination":2,"sequence":1,"payload_size":0,"detail":""})"));
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
     NC_CHECK(rejected(
-        R"({"kind":"queued","time_ns":0,"packet_id":1,"source":1,"destination":2,"sequence":1,"payload_size":0})"));
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
     NC_CHECK(rejected(
-        R"({"kind":"queued","time_ns":0,"packet_id":1,"source":1,"destination":2,"sequence":1,"payload_size":0,"detail":"","extra":1})"));
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
     NC_CHECK(rejected(
-        R"({"kind":"queued","time_ns":0,"packet_id":1,"source":1,"destination":2,"sequence":1.5,"payload_size":0,"detail":""})"));
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
     NC_CHECK(rejected(
-        R"({"kind":"queued","time_ns":9223372036854775808,"packet_id":1,"source":1,"destination":2,"sequence":1,"payload_size":0,"detail":""})"));
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
     NC_CHECK(rejected(
-        R"({"kind":"queued","time_ns":0,"packet_id":1,"source":4294967296,"destination":2,"sequence":1,"payload_size":0,"detail":""})"));
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
     NC_CHECK(rejected(
-        R"({"kind":"queued","time_ns":0,"packet_id":1,"source":1,"destination":2,"sequence":1,"payload_size":0,"detail":"bad\q"})"));
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
     NC_CHECK(rejected(
-        R"({"kind":"queued","time_ns":0,"packet_id":1,"source":1,"destination":2,"sequence":1,"payload_size":0,"detail":"\uD800"})"));
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
 }
 
 NC_TEST(trace_jsonl_reports_the_line_number_of_invalid_records) {
     std::istringstream input{
         "\n"
-        R"({"kind":"queued","time_ns":0,"packet_id":1,"source":1,"destination":2,"sequence":1,"payload_size":0,"detail":""})"
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
         "\n"
-        R"({"kind":"unknown","time_ns":0,"packet_id":1,"source":1,"destination":2,"sequence":1,"payload_size":0,"detail":""})"};
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
     bool contains_line_number = false;
     try {
         (void)netchaos::read_jsonl(input);
@@ -140,7 +140,7 @@ NC_TEST(trace_jsonl_file_reader_loads_a_saved_trace) {
     (void)std::filesystem::remove(path, error);
 
     NC_CHECK(loaded.size() == 1);
-    NC_CHECK(loaded.front().packet_id == 99);
+    NC_CHECK(json.find("\"packet_id\":123456789") != std::string::npos);
     NC_CHECK(loaded.front().detail == "file read");
 }
 
@@ -180,9 +180,9 @@ NC_TEST(trace_reader_accepts_an_empty_stream) {
 
 NC_TEST(trace_reader_rejects_invalid_utf8_sequences) {
     const std::string prefix =
-        "{\"kind\":\"submitted\",\"time_ns\":0,\"packet_id\":1,"
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
         "\"source\":1,\"destination\":2,\"sequence\":1,"
-        "\"payload_size\":0,\"detail\":\"";
+    NC_CHECK(json.find("\"payload_size\":123456") != std::string::npos);
     const std::string suffix = "\"}\n";
 
     const std::vector<std::string> invalid_sequences{
@@ -272,11 +272,11 @@ NC_TEST(trace_jsonl_uses_unlocalized_integer_format_and_restores_stream_locale) 
     netchaos::TraceEvent event;
     event.kind = netchaos::TraceKind::submitted;
     event.time = netchaos::SimTime{123456789};
-    event.packet_id = 123456789U;
+    NC_CHECK(json.find("\"packet_id\":123456789") != std::string::npos);
     event.source = 12345U;
     event.destination = 54321U;
     event.sequence = 67890U;
-    event.payload_size = 123456U;
+    NC_CHECK(json.find("\"payload_size\":123456") != std::string::npos);
     event.detail = "locale";
 
     std::ostringstream output;
@@ -286,9 +286,9 @@ NC_TEST(trace_jsonl_uses_unlocalized_integer_format_and_restores_stream_locale) 
     netchaos::write_jsonl({event}, output);
 
     const std::string json = output.str();
-    NC_CHECK(json.find("\\"time_ns\\":123456789") != std::string::npos);
-    NC_CHECK(json.find("\\"packet_id\\":123456789") != std::string::npos);
-    NC_CHECK(json.find("\\"payload_size\\":123456") != std::string::npos);
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
+    NC_CHECK(json.find("\"packet_id\":123456789") != std::string::npos);
+    NC_CHECK(json.find("\"payload_size\":123456") != std::string::npos);
     NC_CHECK(json.find("123_456") == std::string::npos);
     NC_CHECK(output.getloc() == custom_locale);
 }
