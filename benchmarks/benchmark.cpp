@@ -24,7 +24,6 @@ struct Options {
 
 struct Measurement {
     std::int64_t elapsed_ns{};
-    std::uint64_t submitted{};
     std::uint64_t delivered{};
     std::uint64_t bytes_delivered{};
 };
@@ -139,7 +138,6 @@ Measurement measure(const Case& test_case, const Options& options,
 
     return Measurement{
         elapsed,
-        stats.submitted,
         stats.delivered,
         stats.bytes_delivered
     };
@@ -244,12 +242,12 @@ int main(int argc, char** argv) {
     bandwidth_limited.base_latency = netchaos::SimTime{0};
     bandwidth_limited.jitter = netchaos::SimTime{0};
     bandwidth_limited.reorder_delay = netchaos::SimTime{0};
-    bandwidth_limited.bandwidth_bytes_per_second = 1024U * 1024U;
+    bandwidth_limited.bandwidth_bytes_per_second = 64U * 1024U;
 
     const std::vector<Case> cases{
         {"baseline", baseline},
         {"unstable_wifi", unstable_wifi},
-        {"bandwidth_limited_1MiBps", bandwidth_limited}
+        {"bandwidth_limited_64KiBps", bandwidth_limited}
     };
 
     std::cerr << "# compiler: " << compiler_name() << '\n'
