@@ -26,6 +26,7 @@ struct FaultProfile {
 struct NetworkStats {
  std::uint64_t submitted{}, rejected{}, dropped{}, duplicated{}, corrupted{}, delivered{}, bytes_submitted{}, bytes_delivered{};
  std::size_t peak_pending{};
+ std::size_t peak_pending_bytes{};
  std::uint64_t burst_dropped{};
  // Queue-overflow attempts, including duplicate copies; duplicate_queue_dropped is a subset.
  std::uint64_t queue_dropped{}, duplicate_queue_dropped{};

@@ -76,6 +76,7 @@ private:
     LinkMap links_;
     TraceSink trace_sink_;
     std::size_t peak_pending_{0};
+    std::size_t peak_pending_bytes_{0};
 };
 
 } // namespace netchaos

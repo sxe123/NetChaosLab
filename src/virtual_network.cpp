@@ -157,6 +157,7 @@ bool VirtualNetwork::queue_packet(Packet packet, SimTime now,
         ++stats_.duplicated;
     }
     stats_.peak_pending = std::max(stats_.peak_pending, events_.size());
+    stats_.peak_pending_bytes = std::max(stats_.peak_pending_bytes, pending_bytes_);
 
     if (trace_sink_) {
         trace_sink_(TraceEvent{

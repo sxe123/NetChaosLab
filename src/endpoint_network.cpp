@@ -72,6 +72,7 @@ bool EndpointNetwork::send(Packet packet, SimTime now) {
         get_or_create_link(packet.source, packet.destination);
     const bool accepted = link.send(std::move(packet), now);
     peak_pending_ = std::max(peak_pending_, pending());
+    peak_pending_bytes_ = std::max(peak_pending_bytes_, pending_bytes());
     return accepted;
 }
 
@@ -172,6 +173,7 @@ NetworkStats EndpointNetwork::stats() const noexcept {
     }
 
     total.peak_pending = peak_pending_;
+    total.peak_pending_bytes = peak_pending_bytes_;
     return total;
 }
 
@@ -215,6 +217,7 @@ void EndpointNetwork::reset(FaultProfile default_profile,
     default_profile_ = default_profile;
     seed_ = seed;
     peak_pending_ = 0;
+    peak_pending_bytes_ = 0;
 }
 
 std::uint64_t EndpointNetwork::link_seed(
