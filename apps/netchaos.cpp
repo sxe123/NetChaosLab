@@ -39,6 +39,11 @@ struct ReplayOptions {
 
 bool same_output_destination(const std::filesystem::path& left,
                              const std::filesystem::path& right) {
+    std::error_code equivalent_error;
+    if (std::filesystem::equivalent(left, right, equivalent_error)) {
+        return true;
+    }
+
     std::error_code left_error;
     std::error_code right_error;
     const auto left_canonical =

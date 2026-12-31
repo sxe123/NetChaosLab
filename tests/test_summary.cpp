@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <locale>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -263,4 +264,43 @@ NC_TEST(summary_path_writer_preserves_existing_file_when_summary_is_invalid) {
 
     NC_CHECK(threw);
     NC_CHECK(contents == "preserve this report");
+}
+
+namespace {
+
+class CommaDecimalPunctuation : public std::numpunct<char> {
+protected:
+    char do_decimal_point() const override { return ','; }
+    char do_thousands_sep() const override { return '_'; }
+    std::string do_grouping() const override { return "\\3"; }
+};
+
+} // namespace
+
+NC_TEST(summary_json_uses_json_number_format_under_custom_stream_locale) {
+    netchaos::NetworkStats stats;
+    stats.submitted = 4;
+    stats.dropped = 1;
+    stats.delivered = 3;
+
+    std::vector<netchaos::Delivery> deliveries(3);
+    for (auto& delivery : deliveries) {
+        delivery.sent_at = netchaos::SimTime{0};
+        delivery.delivered_at = netchaos::SimTime{1};
+    }
+
+    const auto summary = netchaos::make_simulation_summary(
+        1, 4, 0, netchaos::FaultProfile{}, stats, deliveries);
+
+    std::ostringstream output;
+    output.imbue(std::locale(
+        std::locale::classic(), new CommaDecimalPunctuation));
+    netchaos::write_summary_json(summary, output);
+    const std::string json = output.str();
+
+    NC_CHECK(json.find("\\"loss_rate\\": 0.25") != std::string::npos);
+    NC_CHECK(json.find("\\"submitted\\": 4") != std::string::npos);
+    NC_CHECK(json.find("\\"loss_rate\\": 0,25") == std::string::npos);
+    NC_CHECK(json.find("\\"submitted\\": 4_") == std::string::npos);
+    NC_CHECK(output.getloc() != std::locale::classic());
 }

@@ -6,6 +6,8 @@
 #include <iomanip>
 #include <limits>
 #include <ostream>
+#include <sstream>
+#include <locale>
 #include <stdexcept>
 #include <vector>
 
@@ -231,10 +233,11 @@ SimulationSummary make_simulation_summary(
 
 void write_summary_json(const SimulationSummary& summary, std::ostream& output) {
     validate_summary_for_json(summary);
-    const auto old_precision = output.precision();
-    output << std::setprecision(17);
+    std::ostringstream json;
+    json.imbue(std::locale::classic());
+    json << std::setprecision(17);
 
-    output << "{\n"
+    json << "{\n"
            << "  \"schema_version\": " << summary.schema_version << ",\n"
            << "  \"simulation\": {\n"
            << "    \"seed\": " << summary.seed << ",\n"
@@ -271,14 +274,14 @@ void write_summary_json(const SimulationSummary& summary, std::ostream& output) 
            << "    \"sample_count\": " << summary.latency.sample_count << ",\n";
 
     if (summary.latency.sample_count == 0U) {
-        output << "    \"min_ns\": null,\n"
+        json << "    \"min_ns\": null,\n"
                << "    \"max_ns\": null,\n"
                << "    \"average_ns\": null,\n"
                << "    \"p50_ns\": null,\n"
                << "    \"p95_ns\": null,\n"
                << "    \"p99_ns\": null\n";
     } else {
-        output << "    \"min_ns\": " << summary.latency.min_ns << ",\n"
+        json << "    \"min_ns\": " << summary.latency.min_ns << ",\n"
                << "    \"max_ns\": " << summary.latency.max_ns << ",\n"
                << "    \"average_ns\": " << summary.latency.average_ns << ",\n"
                << "    \"p50_ns\": " << summary.latency.p50_ns << ",\n"
@@ -286,10 +289,11 @@ void write_summary_json(const SimulationSummary& summary, std::ostream& output) 
                << "    \"p99_ns\": " << summary.latency.p99_ns << "\n";
     }
 
-    output << "  }\n"
+    json << "  }\n"
            << "}\n";
-    output.precision(old_precision);
-
+    const std::string serialized = json.str();
+    output.write(serialized.data(),
+                 static_cast<std::streamsize>(serialized.size()));
     if (!output) {
         throw std::runtime_error("failed while writing simulation summary JSON");
     }

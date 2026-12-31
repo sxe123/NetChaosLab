@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <locale>
 #include <ostream>
 #include <stdexcept>
 #include <string>
@@ -67,6 +68,29 @@ bool is_valid_utf8(std::string_view text) noexcept {
     }
     return true;
 }
+
+class ClassicLocaleGuard {
+public:
+    explicit ClassicLocaleGuard(std::ostream& output)
+        : output_(output), previous_(output.getloc()) {
+        output_.imbue(std::locale::classic());
+    }
+
+    ~ClassicLocaleGuard() {
+        try {
+            output_.imbue(previous_);
+        } catch (...) {
+            // Destructors must not replace an active stream exception.
+        }
+    }
+
+    ClassicLocaleGuard(const ClassicLocaleGuard&) = delete;
+    ClassicLocaleGuard& operator=(const ClassicLocaleGuard&) = delete;
+
+private:
+    std::ostream& output_;
+    std::locale previous_;
+};
 
 void validate_trace_event_utf8(const std::vector<TraceEvent>& events) {
     for (const auto& event : events) {
@@ -425,6 +449,7 @@ const char* to_string(TraceKind kind) noexcept {
 
 void write_jsonl(const std::vector<TraceEvent>& events, std::ostream& output) {
     validate_trace_event_utf8(events);
+    ClassicLocaleGuard locale_guard{output};
 
     for (const auto& event : events) {
         output << "{\"kind\":\"" << to_string(event.kind)
