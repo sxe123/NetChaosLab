@@ -100,14 +100,15 @@ void VirtualNetwork::emit(TraceKind kind, SimTime time, const Packet& packet,
     }
 }
 
-void VirtualNetwork::queue_packet(Packet packet, SimTime now, SimTime extra_delay,
+void VirtualNetwork::queue_packet(Packet packet, SimTime now,
+                                  SimTime extra_delay, SimTime sampled_jitter,
                                   bool duplicate_copy) {
     const SimTime start = std::max(now, next_transmit_time_);
     const SimTime tx = serialization_time(packet.payload.size());
 
     next_transmit_time_ = add_saturated(start, tx);
 
-    SimTime delay = add_saturated(profile_.base_latency, random_jitter());
+    SimTime delay = add_saturated(profile_.base_latency, sampled_jitter);
     delay = add_saturated(delay, extra_delay);
     if (delay < SimTime::zero()) {
         delay = SimTime::zero();
@@ -175,10 +176,21 @@ bool VirtualNetwork::send(Packet packet, SimTime now) {
         reorder = SimTime{sampled};
     }
 
-    queue_packet(packet, now, reorder, false);
-    if (chance(profile_.duplicate_rate)) {
+    // Preserve the original RNG draw order: the first queued packet's
+    // jitter is sampled before the duplication decision. Only allocate a
+    // second payload copy when a duplicate is actually scheduled.
+    const SimTime original_jitter = random_jitter();
+    const bool duplicate = chance(profile_.duplicate_rate);
+    Packet duplicate_packet;
+    if (duplicate) {
+        duplicate_packet = packet;
+    }
+
+    queue_packet(std::move(packet), now, reorder, original_jitter, false);
+    if (duplicate) {
         ++stats_.duplicated;
-        queue_packet(std::move(packet), now, reorder, true);
+        queue_packet(std::move(duplicate_packet), now, reorder,
+                     random_jitter(), true);
     }
     return true;
 }

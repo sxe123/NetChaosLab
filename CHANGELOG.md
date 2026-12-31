@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Move packet payloads into the delivery scheduler on the common non-duplicate path; copy only when a duplicate is actually selected.
 - Execute the endpoint example from CTest and validate its generated route-summary JSON, schema version, and deterministic route order.
 - Reject endpoint reports containing deliveries for unknown routes and preserve existing files when invalid reports are written.
 - Extend the endpoint example to emit aggregate and per-route JSON diagnostics.
