@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Add burst_dropped packet counters and expose burst loss separately in aggregate and per-route JSON reports.
 - Document Gilbert-Elliott transition timing and enable burst-loss settings in the unstable-Wi-Fi sample profile.
 - Add a two-state Gilbert-Elliott burst-loss model with deterministic good/bad transitions.
 - Ignore the generated endpoint report and benchmark CSV/environment artifacts in the repository root.

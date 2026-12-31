@@ -165,7 +165,8 @@
         "loss_rate",
         "bytes_submitted",
         "bytes_delivered",
-        "peak_pending"
+        "peak_pending",
+        "burst_dropped"
       ],
       "properties": {
         "submitted": {
@@ -210,6 +211,10 @@
           "minimum": 0
         },
         "peak_pending": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "burst_dropped": {
           "type": "integer",
           "minimum": 0
         }
