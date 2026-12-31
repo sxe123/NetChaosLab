@@ -397,3 +397,19 @@ NC_TEST(summary_rejects_inconsistent_duplicate_queue_drop_counter) {
     }
     NC_CHECK(threw);
 }
+
+NC_TEST(summary_json_reports_byte_queue_capacity_and_peak_pending_bytes) {
+    netchaos::FaultProfile profile;
+    profile.max_pending_bytes = 4096U;
+    netchaos::NetworkStats stats;
+    stats.peak_pending_bytes = 2048U;
+
+    const auto summary = netchaos::make_simulation_summary(
+        1U, 0U, 0U, profile, stats, {});
+    std::ostringstream output;
+    netchaos::write_summary_json(summary, output);
+    const std::string json = output.str();
+
+    NC_CHECK(json.find("\"max_pending_bytes\": 4096") != std::string::npos);
+    NC_CHECK(json.find("\"peak_pending_bytes\": 2048") != std::string::npos);
+}
