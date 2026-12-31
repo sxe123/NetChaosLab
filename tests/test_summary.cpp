@@ -17,7 +17,7 @@ NC_TEST(summary_reports_counts_loss_and_nearest_rank_latency_percentiles) {
     stats.rejected = 1;
     stats.dropped = 1;
     stats.delivered = 4;
-    stats.duplicated = 2;
+    stats.duplicated = 1;
     stats.corrupted = 1;
     stats.bytes_submitted = 500;
     stats.bytes_delivered = 320;

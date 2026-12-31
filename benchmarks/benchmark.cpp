@@ -220,12 +220,6 @@ int main(int argc, char** argv) {
         return argc == 2 && std::string_view{argv[1]} == "--help" ? 0 : 2;
     }
 
-    if (options.seed >
-        std::numeric_limits<std::uint64_t>::max() - options.repetitions - 1U) {
-        std::cerr << "seed is too close to UINT64_MAX for repeated runs\n";
-        return 2;
-    }
-
     netchaos::FaultProfile baseline;
     baseline.base_latency = netchaos::SimTime{0};
     baseline.jitter = netchaos::SimTime{0};

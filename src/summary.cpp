@@ -79,10 +79,10 @@ SimulationSummary make_simulation_summary(
         stats.duplicated > max_value - surviving_packets
             ? max_value
             : surviving_packets + stats.duplicated;
-    if (stats.delivered > max_deliveries ||
+    if (stats.delivered != max_deliveries ||
         deliveries.size() != stats.delivered) {
         throw std::invalid_argument(
-            "delivery list must contain every packet counted as delivered");
+            "completed simulation must account for every scheduled delivery");
     }
 
     SimulationSummary summary;
