@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Add multi-endpoint fuzz coverage for route-local RNG isolation, merged delivery ordering, and aggregate accounting under different cross-route interleavings.
 - Document simulator state/accounting fuzz coverage alongside trace and scenario parser campaigns.
 - Add cross-platform CLI integration tests for JSON summary output, scenario overrides, loss-only null latency fields, and safe output-path handling.
 - Fuzz the VirtualNetwork send/delivery lifecycle with accounting, trace-count, delivery-order, byte-total, and queue-drain invariants.

@@ -16,7 +16,7 @@ cmake -S . -B build-fuzz \
   -DNETCHAOS_BUILD_CLI=OFF \
   -DNETCHAOS_BUILD_EXAMPLES=OFF \
   -DNETCHAOS_BUILD_FUZZERS=ON
-cmake --build build-fuzz --target netchaos-fuzz-trace netchaos-fuzz-scenario netchaos-fuzz-simulation
+cmake --build build-fuzz --target netchaos-fuzz-trace netchaos-fuzz-scenario netchaos-fuzz-simulation netchaos-fuzz-endpoint_network
 ```
 
 ## Run with the checked-in seed corpus
@@ -59,3 +59,15 @@ The simulation harness constructs bounded fault profiles and packet streams from
 ```
 
 Keep crashes and minimized inputs from each campaign as regression corpus entries. The harness intentionally limits each input to at most 64 packets with payloads no larger than 299 bytes, so fuzz throughput is spent on simulator state transitions rather than large allocations.
+
+
+## Multi-endpoint route isolation
+
+The endpoint-network harness generates 16 independent directed routes and a bounded packet set. It runs the same per-route packet streams twice: once with the generated route interleaving, and once grouped in reverse route-key order. It checks that route-local RNG streams, route counters, merged delivery order, aggregate counters, and trace event totals are unchanged by traffic on other routes.
+
+```bash
+./build-fuzz/netchaos-fuzz-endpoint_network fuzz/corpus/endpoint-network \
+  -max_len=1048576 \
+  -max_total_time=300 \
+  -print_final_stats=1
+```

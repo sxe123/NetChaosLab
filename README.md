@@ -25,7 +25,7 @@ It is intentionally transport-agnostic: it does not replace ENet, GameNetworking
 - Independent per-endpoint, per-direction links through the `EndpointNetwork` API, each with its own latency, loss, bandwidth, queue, and deterministic random stream.
 - Localhost-only IPv4 UDP loopback sockets for exercising real packet codecs and datagram boundaries.
 - Versioned JSON simulation summary reports with packet counters, fault-profile settings, loss rate, and latency percentiles.
-- Optional Clang/libFuzzer targets for the bounded JSONL trace and scenario parsers, plus simulator state/accounting invariants.
+- Optional Clang/libFuzzer targets for JSONL traces, scenario files, single-link simulation state, and multi-endpoint route isolation.
 - Optional, dependency-free benchmark executable for reproducible simulator-throughput measurements.
 - Dependency-free CMake build and test suite.
 
@@ -257,7 +257,7 @@ See [docs/architecture.md](docs/architecture.md), [docs/scenarios.md](docs/scena
 - [x] Machine-readable JSON simulation summary reports and CLI integration coverage.
 - [x] Localhost UDP loopback adapter for testing real packet codecs.
 - [x] Seeded property-style stress tests for deterministic impairment sequences.
-- [x] Optional coverage-guided libFuzzer harnesses for JSONL trace, scenario, and simulator input.
+- [x] Optional coverage-guided libFuzzer harnesses for JSONL trace, scenario, simulator, and multi-endpoint route input.
 - [x] ASan/UBSan CI and CLI integration tests on pull requests.
 - [ ] Sustained fuzz campaigns across parser and simulator harnesses.
 - [x] Optional benchmark runner with compiler/platform metadata and repeatable CSV output.
