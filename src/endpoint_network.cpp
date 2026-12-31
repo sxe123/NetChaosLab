@@ -202,7 +202,9 @@ std::vector<EndpointLinkSnapshot> EndpointNetwork::link_snapshots() const {
             entry.first.first,
             entry.first.second,
             entry.second->profile(),
-            entry.second->stats()
+            entry.second->stats(),
+            entry.second->pending(),
+            entry.second->pending_bytes()
         });
     }
     return snapshots;

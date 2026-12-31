@@ -18,6 +18,8 @@ struct EndpointLinkSnapshot {
     EndpointId destination{};
     FaultProfile profile{};
     NetworkStats stats{};
+    std::size_t pending_packets{};
+    std::size_t pending_bytes{};
 };
 
 // A deterministic collection of independent, one-way endpoint links.
