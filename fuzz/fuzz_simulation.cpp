@@ -123,6 +123,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
     const std::uint64_t accepted = stats.submitted - stats.rejected;
     require(stats.dropped <= accepted);
     require(stats.burst_dropped <= stats.dropped);
+    require(stats.queue_dropped >= stats.duplicate_queue_dropped);
+    require(stats.queue_dropped - stats.duplicate_queue_dropped <= stats.dropped);
     require(stats.duplicated <= accepted - stats.dropped);
     require(stats.delivered ==
             accepted - stats.dropped + stats.duplicated);
@@ -142,7 +144,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
     require(trace_counts[static_cast<std::size_t>(
                 netchaos::TraceKind::rejected)] == stats.rejected);
     require(trace_counts[static_cast<std::size_t>(
-                netchaos::TraceKind::dropped)] == stats.dropped);
+                netchaos::TraceKind::dropped)] ==
+            stats.dropped + stats.duplicate_queue_dropped);
     require(trace_counts[static_cast<std::size_t>(
                 netchaos::TraceKind::queued)] == accepted - stats.dropped);
     require(trace_counts[static_cast<std::size_t>(

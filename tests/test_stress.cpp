@@ -17,6 +17,8 @@ void check_stats_equal(const netchaos::NetworkStats& left,
     NC_CHECK(left.rejected == right.rejected);
     NC_CHECK(left.dropped == right.dropped);
     NC_CHECK(left.burst_dropped == right.burst_dropped);
+    NC_CHECK(left.queue_dropped == right.queue_dropped);
+    NC_CHECK(left.duplicate_queue_dropped == right.duplicate_queue_dropped);
     NC_CHECK(left.duplicated == right.duplicated);
     NC_CHECK(left.corrupted == right.corrupted);
     NC_CHECK(left.delivered == right.delivered);
@@ -121,6 +123,8 @@ NC_TEST(seeded_long_impairment_runs_preserve_accounting_and_reproduce_exactly) {
         NC_CHECK(stats.rejected <= stats.submitted);
         NC_CHECK(stats.dropped <= accepted);
         NC_CHECK(stats.burst_dropped <= stats.dropped);
+        NC_CHECK(stats.queue_dropped >= stats.duplicate_queue_dropped);
+        NC_CHECK(stats.queue_dropped - stats.duplicate_queue_dropped <= stats.dropped);
         NC_CHECK(stats.duplicated <= accepted - stats.dropped);
         NC_CHECK(stats.delivered == accepted - stats.dropped + stats.duplicated);
         NC_CHECK(stats.bytes_submitted == offered_bytes);
@@ -137,7 +141,7 @@ NC_TEST(seeded_long_impairment_runs_preserve_accounting_and_reproduce_exactly) {
         NC_CHECK(trace_counts[static_cast<std::size_t>(netchaos::TraceKind::rejected)] ==
                  stats.rejected);
         NC_CHECK(trace_counts[static_cast<std::size_t>(netchaos::TraceKind::dropped)] ==
-                 stats.dropped);
+                 stats.dropped + stats.duplicate_queue_dropped);
         NC_CHECK(trace_counts[static_cast<std::size_t>(netchaos::TraceKind::queued)] ==
                  accepted - stats.dropped);
         NC_CHECK(trace_counts[static_cast<std::size_t>(netchaos::TraceKind::duplicated)] ==
