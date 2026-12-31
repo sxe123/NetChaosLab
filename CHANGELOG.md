@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Add `EndpointNetwork` for independent per-endpoint, per-direction fault profiles and deterministic route-local random streams.
+- Aggregate delivery, pending, trace, and packet statistics across directed links.
 - Add dependency-free JSON scenario files and CLI loading with override support.
 - Add strict scenario parser and file-reader regression coverage.
 - Track hard-limit packet rejections separately from simulated packet loss in `NetworkStats` and CLI output.

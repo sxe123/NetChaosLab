@@ -24,6 +24,7 @@ It is intentionally transport-agnostic: it does not replace ENet, GameNetworking
 - CLI latency summaries (average and p50/p95/p99) calculated from virtual send-to-delivery times.
 - JSON Lines event traces for investigation and external analysis.
 - Dependency-free JSON scenario files with strict field validation; CLI flags can override scenario values.
+- Independent per-endpoint, per-direction links through the `EndpointNetwork` API, each with its own latency, loss, bandwidth, queue, and deterministic random stream.
 - Dependency-free CMake build and test suite.
 
 ## Build
@@ -97,6 +98,46 @@ int main() {
 
 `send()` returns `false` only when a packet is rejected by a configured hard limit. A packet that is accepted and then lost by the simulated link returns `true`; check `NetworkStats::rejected` versus `NetworkStats::dropped` or the trace to distinguish those outcomes. Virtual-time scheduling additions saturate at the representable `SimTime` limits rather than overflowing.
 
+### Simulate separate player connections
+
+Use `EndpointNetwork` when each player needs an independent, directional network profile. The following example gives player 100 a lossy Wi-Fi path to the server, while the return path has a different latency:
+
+```cpp
+#include <netchaos/endpoint_network.hpp>
+
+#include <chrono>
+#include <cstddef>
+#include <utility>
+
+int main() {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 2026};
+
+    netchaos::FaultProfile player_to_server;
+    player_to_server.loss_rate = 0.03;
+    player_to_server.base_latency = std::chrono::milliseconds{65};
+    player_to_server.jitter = std::chrono::milliseconds{20};
+    player_to_server.bandwidth_bytes_per_second = 256U * 1024U;
+
+    netchaos::FaultProfile server_to_player;
+    server_to_player.loss_rate = 0.01;
+    server_to_player.base_latency = std::chrono::milliseconds{45};
+    server_to_player.jitter = std::chrono::milliseconds{8};
+
+    network.set_link_profile(100, 1, player_to_server);
+    network.set_link_profile(1, 100, server_to_player);
+
+    netchaos::Packet input{1, 100, 1, 1, {std::byte{0x2A}}};
+    (void)network.send(std::move(input), netchaos::SimTime{0});
+
+    const auto arrivals = network.receive_ready(std::chrono::milliseconds{200});
+    const auto totals = network.stats();
+    (void)arrivals;
+    (void)totals;
+}
+```
+
+Unconfigured endpoint pairs use the constructor's default profile. Each direction is a separate link, and its bandwidth limit is independent. Configure a route before its first packet; use `reset()` to discard queued traffic and reconfigure the topology. The CLI remains a single-link runner; `EndpointNetwork` is currently available through the C++ library API.
+
 ## Event traces
 
 Pass a trace sink to collect events, then write them as JSONL:
@@ -116,7 +157,7 @@ Each line is a JSON object containing the event kind, virtual timestamp in nanos
 
 - This is a **test simulator**, not a cryptographic protocol, anti-cheat system, DDoS mitigation layer, or secure network transport.
 - Corruption intentionally flips a payload bit; it does not model checksums, encryption, or application-level recovery.
-- The current model is one simulated link with one global bandwidth shaper. It does not yet model independent per-client paths, congestion control, routing, NAT, or TCP retransmission behavior.
+- `VirtualNetwork` models one directed link. `EndpointNetwork` composes independent directed endpoint pairs, each with its own bandwidth shaper and seeded fault profile. Neither currently models congestion control, routing, NAT, or TCP retransmission behavior.
 - Keep packet and trace sizes bounded when embedding the library in long-running tests. The trace sink is owned by the caller and can grow without limit.
 - Do not expose a simulator instance to untrusted users as a network service.
 
@@ -128,7 +169,7 @@ See [docs/architecture.md](docs/architecture.md), [docs/scenarios.md](docs/scena
 - [x] Latency, jitter, loss, duplication, corruption, reordering, and bandwidth shaping.
 - [x] JSONL traces, CLI, build, and baseline tests.
 - [x] Reusable JSON scenario files.
-- [ ] Per-endpoint and per-direction link profiles.
+- [x] Per-endpoint and per-direction link profiles through the C++ API.
 - [ ] Trace reader and deterministic replay command.
 - [ ] Machine-readable summary reports.
 - [ ] UDP loopback adapter for testing real packet codecs.
