@@ -49,10 +49,12 @@ public:
 
     void set_trace_sink(TraceSink sink);
 
-    // Returns counters summed across links. peak_pending is the maximum
-    // aggregate number of queued deliveries observed by this network.
+    // Packet counters are summed across links. peak_pending and
+    // peak_pending_bytes are high-water marks of aggregate pending usage
+    // observed by this network; each route snapshot retains its own peak.
     [[nodiscard]] NetworkStats stats() const noexcept;
     [[nodiscard]] std::size_t pending() const noexcept;
+    // Current aggregate payload bytes held by all directed route queues.
     [[nodiscard]] std::size_t pending_bytes() const noexcept;
 
     // Returns detached route snapshots in deterministic (source, destination)

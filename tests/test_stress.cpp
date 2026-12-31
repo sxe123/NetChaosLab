@@ -78,6 +78,10 @@ NC_TEST(seeded_long_impairment_runs_preserve_accounting_and_reproduce_exactly) {
         profile.bandwidth_bytes_per_second =
             32U * 1024U + static_cast<std::uint64_t>(generator.next_u32() % 512U) * 1024U;
         profile.max_packet_bytes = 128U;
+        profile.max_pending_packets =
+            static_cast<std::size_t>(generator.next_u32() % 96U);
+        profile.max_pending_bytes =
+            static_cast<std::size_t>(generator.next_u32() % 4097U);
 
         netchaos::VirtualNetwork first{profile, seed};
         netchaos::VirtualNetwork second{profile, seed};
