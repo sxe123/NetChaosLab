@@ -1,0 +1,9 @@
+/build/
+/build-*/
+/out/
+*.jsonl
+*.trace
+.vs/
+.vscode/
+.idea/
+.DS_Store
