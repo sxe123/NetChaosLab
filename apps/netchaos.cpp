@@ -11,10 +11,13 @@
 #include <cstdint>
 #include <filesystem>
 #include <iostream>
+#include <locale>
 #include <limits>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -64,13 +67,14 @@ bool parse_integer(std::string_view text, T& value) {
 }
 
 bool parse_double(std::string_view text, double& value) {
-    try {
-        std::size_t consumed = 0;
-        value = std::stod(std::string{text}, &consumed);
-        return consumed == text.size();
-    } catch (...) {
+    std::istringstream input{std::string{text}};
+    input.imbue(std::locale::classic());
+    if (!(input >> value) ||
+        input.peek() != std::char_traits<char>::eof() ||
+        !std::isfinite(value) || value < 0.0 || value > 1.0) {
         return false;
     }
+    return true;
 }
 
 bool parse_nonnegative_milliseconds(std::string_view text,

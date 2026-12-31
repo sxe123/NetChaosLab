@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Parse CLI probabilities with locale-independent decimal rules and reject non-finite or out-of-range values before simulation.
 - Reject CLI output paths that alias each other or overwrite the input scenario, including normalized relative paths and symlinks.
 - Publish the numeric scenario-file JSON Schema and propagate sanitizer runtimes to all consumers in fuzz builds.
 - Add a localhost-only UDP loopback socket adapter for real datagram and packet-codec integration tests.
