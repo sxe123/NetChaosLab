@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Run AddressSanitizer and UndefinedBehaviorSanitizer tests on pull requests and manual validation runs; build the library as position-independent code for shared-library consumers.
 - Remove redundant packet-payload copies when emitting queued/duplicate trace metadata.
 - Validate summary objects before opening output files so invalid reports cannot truncate existing data.
 - Parse CLI probabilities with locale-independent decimal rules and reject non-finite or out-of-range values before simulation.

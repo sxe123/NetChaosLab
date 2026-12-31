@@ -6,8 +6,8 @@ The `CI` workflow avoids starting a new hosted run for each commit pushed to a f
 
 | Event | Platforms |
 | --- | --- |
-| Pull request targeting `main` | Ubuntu |
-| Manual `workflow_dispatch` | Ubuntu, Windows, and macOS |
+| Pull request targeting `main` | Ubuntu plus Ubuntu ASan/UBSan |
+| Manual `workflow_dispatch` | Ubuntu, Windows, and macOS plus Ubuntu ASan/UBSan |
 | Push to any branch | No automatic CI run |
 | Documentation-only pull request | No CI run |
 
@@ -22,7 +22,7 @@ A concurrency group cancels an older in-progress run when a newer run for the sa
 3. Builds all configured targets.
 4. Runs CTest with failure output enabled.
 
-The workflow has a 20-minute job timeout.
+The platform matrix and sanitizer job each have a 20-minute job timeout. The sanitizer job configures a Debug build with `NETCHAOS_ENABLE_SANITIZERS=ON`, runs the complete CTest suite, and enables leak detection plus halt-on-error UBSan diagnostics.
 
 ## Distinguishing runner startup failures from code failures
 
