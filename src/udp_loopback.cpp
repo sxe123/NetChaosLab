@@ -163,6 +163,31 @@ UdpLoopbackSocket::~UdpLoopbackSocket() {
     }
 }
 
+UdpLoopbackSocket::UdpLoopbackSocket(UdpLoopbackSocket&& other) noexcept
+    : native_handle_(other.native_handle_),
+      local_port_(other.local_port_) {
+    other.native_handle_ = invalid_socket_handle;
+    other.local_port_ = 0U;
+}
+
+UdpLoopbackSocket& UdpLoopbackSocket::operator=(
+    UdpLoopbackSocket&& other) noexcept {
+    if (this == &other) {
+        return *this;
+    }
+
+    if (native_handle_ != invalid_socket_handle) {
+        close_socket(native_socket(native_handle_));
+    }
+
+    native_handle_ = other.native_handle_;
+    local_port_ = other.local_port_;
+    other.native_handle_ = invalid_socket_handle;
+    other.local_port_ = 0U;
+    return *this;
+}
+
+
 std::uint16_t UdpLoopbackSocket::local_port() const noexcept {
     return local_port_;
 }

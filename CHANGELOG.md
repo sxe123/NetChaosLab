@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Make UDP loopback sockets movable with single-owner native-handle transfer semantics.
 - Run AddressSanitizer and UndefinedBehaviorSanitizer tests on pull requests and manual validation runs; build the library as position-independent code for shared-library consumers.
 - Remove redundant packet-payload copies when emitting queued/duplicate trace metadata.
 - Validate summary objects before opening output files so invalid reports cannot truncate existing data.
