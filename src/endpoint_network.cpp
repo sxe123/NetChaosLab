@@ -1,0 +1,165 @@
+#include "netchaos/endpoint_network.hpp"
+
+#include <algorithm>
+#include <limits>
+#include <stdexcept>
+
+namespace netchaos {
+namespace {
+
+template <typename T>
+void add_saturated(T& total, T value) noexcept {
+    const auto maximum = std::numeric_limits<T>::max();
+    total = value > maximum - total ? maximum : total + value;
+}
+
+std::uint64_t mix_seed(std::uint64_t value) noexcept {
+    value += 0x9E3779B97F4A7C15ULL;
+    value = (value ^ (value >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+    value = (value ^ (value >> 27U)) * 0x94D049BB133111EBULL;
+    return value ^ (value >> 31U);
+}
+
+} // namespace
+
+EndpointNetwork::EndpointNetwork(FaultProfile default_profile,
+                                 std::uint64_t seed)
+    : default_profile_(default_profile), seed_(seed) {
+    // Validate the default profile immediately rather than waiting for the
+    // first packet to create a route.
+    const VirtualNetwork validation{default_profile_, seed_};
+    (void)validation;
+}
+
+void EndpointNetwork::set_link_profile(EndpointId source,
+                                       EndpointId destination,
+                                       FaultProfile profile) {
+    const LinkKey key{source, destination};
+    const auto existing = links_.find(key);
+
+    if (existing != links_.end() &&
+        existing->second->stats().submitted != 0) {
+        throw std::logic_error(
+            "a link profile cannot be changed after its first packet; reset the network first");
+    }
+
+    std::unique_ptr<VirtualNetwork> link{
+        new VirtualNetwork{profile, link_seed(source, destination)}};
+    link->set_trace_sink(trace_sink_);
+
+    if (existing == links_.end()) {
+        links_.emplace(key, std::move(link));
+    } else {
+        existing->second = std::move(link);
+    }
+}
+
+const FaultProfile* EndpointNetwork::link_profile(
+    EndpointId source, EndpointId destination) const noexcept {
+    const auto found = links_.find(LinkKey{source, destination});
+    return found == links_.end() ? nullptr : &found->second->profile();
+}
+
+const NetworkStats* EndpointNetwork::link_stats(
+    EndpointId source, EndpointId destination) const noexcept {
+    const auto found = links_.find(LinkKey{source, destination});
+    return found == links_.end() ? nullptr : &found->second->stats();
+}
+
+bool EndpointNetwork::send(Packet packet, SimTime now) {
+    VirtualNetwork& link =
+        get_or_create_link(packet.source, packet.destination);
+    const bool accepted = link.send(std::move(packet), now);
+    peak_pending_ = std::max(peak_pending_, pending());
+    return accepted;
+}
+
+std::vector<Delivery> EndpointNetwork::receive_ready(SimTime now) {
+    std::vector<Delivery> deliveries;
+
+    // std::map iterates directed links in endpoint order. stable_sort keeps
+    // that deterministic order for deliveries with equal virtual timestamps.
+    for (auto& entry : links_) {
+        auto ready = entry.second->receive_ready(now);
+        for (auto& delivery : ready) {
+            deliveries.push_back(std::move(delivery));
+        }
+    }
+
+    std::stable_sort(deliveries.begin(), deliveries.end(),
+                     [](const Delivery& left, const Delivery& right) {
+                         return left.delivered_at < right.delivered_at;
+                     });
+    return deliveries;
+}
+
+void EndpointNetwork::set_trace_sink(TraceSink sink) {
+    trace_sink_ = std::move(sink);
+    for (auto& entry : links_) {
+        entry.second->set_trace_sink(trace_sink_);
+    }
+}
+
+NetworkStats EndpointNetwork::stats() const noexcept {
+    NetworkStats total{};
+
+    for (const auto& entry : links_) {
+        const NetworkStats& current = entry.second->stats();
+        add_saturated(total.submitted, current.submitted);
+        add_saturated(total.rejected, current.rejected);
+        add_saturated(total.dropped, current.dropped);
+        add_saturated(total.duplicated, current.duplicated);
+        add_saturated(total.corrupted, current.corrupted);
+        add_saturated(total.delivered, current.delivered);
+        add_saturated(total.bytes_submitted, current.bytes_submitted);
+        add_saturated(total.bytes_delivered, current.bytes_delivered);
+    }
+
+    total.peak_pending = peak_pending_;
+    return total;
+}
+
+std::size_t EndpointNetwork::pending() const noexcept {
+    std::size_t total = 0;
+    for (const auto& entry : links_) {
+        add_saturated(total, entry.second->pending());
+    }
+    return total;
+}
+
+void EndpointNetwork::reset(FaultProfile default_profile,
+                            std::uint64_t seed) {
+    const VirtualNetwork validation{default_profile, seed};
+    (void)validation;
+
+    links_.clear();
+    default_profile_ = default_profile;
+    seed_ = seed;
+    peak_pending_ = 0;
+}
+
+std::uint64_t EndpointNetwork::link_seed(
+    EndpointId source, EndpointId destination) const noexcept {
+    const std::uint64_t route =
+        (static_cast<std::uint64_t>(source) << 32U) |
+        static_cast<std::uint64_t>(destination);
+    return mix_seed(seed_ ^ route);
+}
+
+VirtualNetwork& EndpointNetwork::get_or_create_link(
+    EndpointId source, EndpointId destination) {
+    const LinkKey key{source, destination};
+    const auto found = links_.find(key);
+    if (found != links_.end()) {
+        return *found->second;
+    }
+
+    std::unique_ptr<VirtualNetwork> link{
+        new VirtualNetwork{default_profile_, link_seed(source, destination)}};
+    link->set_trace_sink(trace_sink_);
+    VirtualNetwork& result = *link;
+    links_.emplace(key, std::move(link));
+    return result;
+}
+
+} // namespace netchaos

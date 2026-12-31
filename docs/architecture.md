@@ -13,7 +13,7 @@ Game/test adapter -> Packet -> VirtualNetwork::send
 ```
 
 ## Determinism contract
-A run is deterministic when version/compiler behavior, FaultProfile, RNG seed, call order/timestamps, and packet contents/metadata are identical. The simulator does not read the system clock, sleep, create worker threads, or use global random state. Equal-time events use a monotonically increasing order counter.
+A run is deterministic when version/compiler behavior, FaultProfile, RNG seed, call order/timestamps, and packet contents/metadata are identical. The simulator does not read the system clock, sleep, create worker threads, or use global random state. Within each `VirtualNetwork`, equal-time events use a monotonically increasing order counter; `EndpointNetwork` preserves route order (source, destination) and then each link's internal event order for equal timestamps.
 
 ## Fault model
 Each accepted packet is evaluated for loss. Surviving packets may be corrupted, delayed for reordering, and duplicated. The bandwidth shaper is global. Reordering adds a seeded extra delay; it does not guarantee that a specific pair reverses order.
@@ -26,3 +26,12 @@ All times use nanoseconds. Applications own the virtual clock. Latency is one-wa
 
 ## Boundaries
 This is an in-process test simulator, not a socket proxy or production transport. It does not model congestion control, NAT, TCP retransmission, routing, encryption, or application recovery.
+
+
+## Multi-endpoint model
+
+`EndpointNetwork` composes independent directed links identified by the `(source, destination)` endpoint pair. For example, the profile for client A to the game server is separate from the profile for the game server to client A; each direction has its own latency, jitter, loss, duplication, corruption, reordering, serialization clock, pending queue, and deterministic random stream.
+
+Links without an explicit profile use the network's default profile. Route seeds are derived from the network seed and the endpoint pair, so traffic on one route does not consume another route's random sequence. `receive_ready()` merges ready deliveries from all links and sorts by virtual delivery time, preserving deterministic order for equal timestamps.
+
+Link profiles must be configured before the first packet is sent on that route. To change a topology/profile after traffic begins, call `reset()`, which clears all queued packets and counters. The aggregate `stats()` reports sums across routes and a network-wide peak pending count. Bandwidth limits apply independently to each directed route, not as one shared uplink. Like `VirtualNetwork`, `EndpointNetwork` is not thread-safe; the embedding application owns synchronization and the virtual clock.

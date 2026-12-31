@@ -1,0 +1,207 @@
+#include "netchaos/endpoint_network.hpp"
+#include "test_framework.hpp"
+
+#include <chrono>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+NC_TEST(endpoint_network_applies_distinct_directed_link_latencies) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 123};
+
+    netchaos::FaultProfile fast;
+    fast.base_latency = std::chrono::milliseconds{5};
+    netchaos::FaultProfile slow;
+    slow.base_latency = std::chrono::milliseconds{20};
+
+    network.set_link_profile(1, 2, fast);
+    network.set_link_profile(1, 3, slow);
+
+    netchaos::Packet to_fast{1, 1, 2, 1, {std::byte{0x11}}};
+    netchaos::Packet to_slow{2, 1, 3, 2, {std::byte{0x22}}};
+    NC_CHECK(network.send(std::move(to_fast), netchaos::SimTime{0}));
+    NC_CHECK(network.send(std::move(to_slow), netchaos::SimTime{0}));
+
+    const auto first = network.receive_ready(std::chrono::milliseconds{5});
+    NC_CHECK(first.size() == 1);
+    NC_CHECK(first.front().packet.destination == 2);
+    NC_CHECK(network.pending() == 1);
+    NC_CHECK(network.stats().peak_pending == 2);
+
+    const auto second = network.receive_ready(std::chrono::milliseconds{20});
+    NC_CHECK(second.size() == 1);
+    NC_CHECK(second.front().packet.destination == 3);
+    NC_CHECK(network.pending() == 0);
+}
+
+NC_TEST(endpoint_network_profiles_are_directional) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 7};
+
+    netchaos::FaultProfile outbound;
+    outbound.base_latency = std::chrono::milliseconds{4};
+    netchaos::FaultProfile inbound;
+    inbound.base_latency = std::chrono::milliseconds{40};
+
+    network.set_link_profile(10, 20, outbound);
+    network.set_link_profile(20, 10, inbound);
+
+    netchaos::Packet a_to_b{1, 10, 20, 1, {std::byte{1}}};
+    netchaos::Packet b_to_a{2, 20, 10, 1, {std::byte{2}}};
+    NC_CHECK(network.send(std::move(a_to_b), netchaos::SimTime{0}));
+    NC_CHECK(network.send(std::move(b_to_a), netchaos::SimTime{0}));
+
+    const auto early = network.receive_ready(std::chrono::milliseconds{4});
+    NC_CHECK(early.size() == 1);
+    NC_CHECK(early.front().packet.source == 10);
+    NC_CHECK(early.front().packet.destination == 20);
+
+    const auto late = network.receive_ready(std::chrono::milliseconds{40});
+    NC_CHECK(late.size() == 1);
+    NC_CHECK(late.front().packet.source == 20);
+    NC_CHECK(late.front().packet.destination == 10);
+}
+
+NC_TEST(endpoint_network_unconfigured_links_use_the_default_profile) {
+    netchaos::FaultProfile defaults;
+    defaults.base_latency = std::chrono::milliseconds{12};
+    netchaos::EndpointNetwork network{defaults, 9};
+
+    netchaos::Packet packet{1, 4, 5, 1, {std::byte{5}}};
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+    NC_CHECK(network.receive_ready(std::chrono::milliseconds{11}).empty());
+    NC_CHECK(network.receive_ready(std::chrono::milliseconds{12}).size() == 1);
+}
+
+NC_TEST(endpoint_network_aggregates_per_link_statistics) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 42};
+
+    netchaos::FaultProfile lossy;
+    lossy.loss_rate = 1.0;
+    network.set_link_profile(1, 2, lossy);
+
+    netchaos::FaultProfile bounded;
+    bounded.max_packet_bytes = 1;
+    network.set_link_profile(1, 3, bounded);
+
+    netchaos::Packet dropped{1, 1, 2, 1, {std::byte{1}}};
+    netchaos::Packet rejected{2, 1, 3, 1, {std::byte{1}, std::byte{2}}};
+    NC_CHECK(network.send(std::move(dropped), netchaos::SimTime{0}));
+    NC_CHECK(!network.send(std::move(rejected), netchaos::SimTime{0}));
+
+    const auto stats = network.stats();
+    NC_CHECK(stats.submitted == 2);
+    NC_CHECK(stats.dropped == 1);
+    NC_CHECK(stats.rejected == 1);
+    NC_CHECK(stats.delivered == 0);
+    NC_CHECK(stats.peak_pending == 0);
+    NC_CHECK(network.link_stats(1, 2) != nullptr);
+    NC_CHECK(network.link_stats(1, 2)->dropped == 1);
+    NC_CHECK(network.link_stats(1, 3)->rejected == 1);
+}
+
+NC_TEST(endpoint_network_keeps_trace_sink_for_new_links) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 77};
+    std::vector<netchaos::TraceEvent> events;
+    network.set_trace_sink([&events](const netchaos::TraceEvent& event) {
+        events.push_back(event);
+    });
+
+    netchaos::Packet packet{9, 7, 8, 1, {std::byte{0x80}}};
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+    NC_CHECK(!events.empty());
+    NC_CHECK(events.front().kind == netchaos::TraceKind::submitted);
+    NC_CHECK(events.front().source == 7);
+    NC_CHECK(events.front().destination == 8);
+}
+
+NC_TEST(endpoint_network_rejects_profile_changes_after_traffic_starts) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 1};
+    netchaos::Packet packet{1, 1, 2, 1, {std::byte{1}}};
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+
+    bool threw = false;
+    try {
+        network.set_link_profile(1, 2, netchaos::FaultProfile{});
+    } catch (const std::logic_error&) {
+        threw = true;
+    }
+    NC_CHECK(threw);
+}
+
+NC_TEST(endpoint_network_resets_links_and_counters) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 1};
+    netchaos::Packet packet{1, 1, 2, 1, {std::byte{1}}};
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+    NC_CHECK(network.pending() == 1);
+
+    netchaos::FaultProfile next_default;
+    next_default.base_latency = std::chrono::milliseconds{3};
+    network.reset(next_default, 2);
+
+    NC_CHECK(network.pending() == 0);
+    NC_CHECK(network.stats().submitted == 0);
+    NC_CHECK(network.link_stats(1, 2) == nullptr);
+
+    netchaos::Packet next_packet{2, 1, 2, 2, {std::byte{2}}};
+    NC_CHECK(network.send(std::move(next_packet), netchaos::SimTime{0}));
+    NC_CHECK(network.receive_ready(std::chrono::milliseconds{3}).size() == 1);
+}
+
+
+NC_TEST(endpoint_network_orders_merged_deliveries_by_virtual_time) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 99};
+
+    netchaos::FaultProfile later;
+    later.base_latency = std::chrono::milliseconds{10};
+    netchaos::FaultProfile earlier;
+    earlier.base_latency = std::chrono::milliseconds{2};
+
+    // The slower route sorts first by endpoint ID, but its delivery must not
+    // appear before the faster route in the merged result.
+    network.set_link_profile(1, 20, later);
+    network.set_link_profile(2, 20, earlier);
+
+    netchaos::Packet slow_packet{1, 1, 20, 1, {std::byte{1}}};
+    netchaos::Packet fast_packet{2, 2, 20, 1, {std::byte{2}}};
+    NC_CHECK(network.send(std::move(slow_packet), netchaos::SimTime{0}));
+    NC_CHECK(network.send(std::move(fast_packet), netchaos::SimTime{0}));
+
+    const auto deliveries = network.receive_ready(std::chrono::milliseconds{10});
+    NC_CHECK(deliveries.size() == 2);
+    NC_CHECK(deliveries[0].packet.source == 2);
+    NC_CHECK(deliveries[1].packet.source == 1);
+    NC_CHECK(deliveries[0].delivered_at < deliveries[1].delivered_at);
+}
+
+NC_TEST(endpoint_network_route_rng_streams_do_not_depend_on_other_routes) {
+    netchaos::FaultProfile profile;
+    profile.loss_rate = 0.35;
+    netchaos::EndpointNetwork first{profile, 0xAABBCCDDULL};
+    netchaos::EndpointNetwork second{profile, 0xAABBCCDDULL};
+
+    for (std::uint64_t i = 0; i < 500; ++i) {
+        netchaos::Packet first_route{i + 1, 10, 20,
+                                     static_cast<std::uint32_t>(i), {std::byte{1}}};
+        netchaos::Packet other_route{i + 1, 10, 30,
+                                     static_cast<std::uint32_t>(i), {std::byte{2}}};
+        (void)first.send(first_route, netchaos::SimTime{0});
+        (void)first.send(other_route, netchaos::SimTime{0});
+
+        netchaos::Packet reversed_other{i + 1, 10, 30,
+                                        static_cast<std::uint32_t>(i), {std::byte{2}}};
+        netchaos::Packet reversed_first{i + 1, 10, 20,
+                                        static_cast<std::uint32_t>(i), {std::byte{1}}};
+        (void)second.send(std::move(reversed_other), netchaos::SimTime{0});
+        (void)second.send(std::move(reversed_first), netchaos::SimTime{0});
+    }
+
+    (void)first.receive_ready(netchaos::SimTime::max());
+    (void)second.receive_ready(netchaos::SimTime::max());
+
+    NC_CHECK(first.link_stats(10, 20)->dropped ==
+             second.link_stats(10, 20)->dropped);
+    NC_CHECK(first.link_stats(10, 20)->delivered ==
+             second.link_stats(10, 20)->delivered);
+    NC_CHECK(first.link_stats(10, 30)->dropped ==
+             second.link_stats(10, 30)->dropped);
+}
