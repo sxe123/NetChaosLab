@@ -101,6 +101,13 @@
       "minimum": 0,
       "maximum": 1,
       "default": 1
+    },
+    "max_pending_packets": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709552000,
+      "default": 0,
+      "description": "Maximum queued packet copies per directed link; zero means unlimited. Must fit the platform size_t type."
     }
   }
 }
