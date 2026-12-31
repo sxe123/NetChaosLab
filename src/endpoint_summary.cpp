@@ -27,7 +27,10 @@ void validate_profile(const FaultProfile& profile) {
     if (!valid_probability(profile.loss_rate) ||
         !valid_probability(profile.duplicate_rate) ||
         !valid_probability(profile.corruption_rate) ||
-        !valid_probability(profile.reorder_rate)) {
+        !valid_probability(profile.reorder_rate) ||
+        !valid_probability(profile.loss_burst_enter_rate) ||
+        !valid_probability(profile.loss_burst_exit_rate) ||
+        !valid_probability(profile.loss_burst_rate)) {
         throw std::invalid_argument(
             "endpoint summary contains an invalid fault probability");
     }
@@ -242,6 +245,9 @@ void write_profile_json(std::ostream& output,
            << "\"duplicate_rate\":" << profile.duplicate_rate << ","
            << "\"corruption_rate\":" << profile.corruption_rate << ","
            << "\"reorder_rate\":" << profile.reorder_rate << ","
+           << "\"loss_burst_enter_rate\":" << profile.loss_burst_enter_rate << ","
+           << "\"loss_burst_exit_rate\":" << profile.loss_burst_exit_rate << ","
+           << "\"loss_burst_rate\":" << profile.loss_burst_rate << ","
            << "\"base_latency_ns\":" << profile.base_latency.count() << ","
            << "\"jitter_ns\":" << profile.jitter.count() << ","
            << "\"reorder_delay_ns\":" << profile.reorder_delay.count() << ","

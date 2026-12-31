@@ -99,6 +99,7 @@ void usage() {
         << "Usage: netchaos-cli [--scenario FILE] [options]\n"
         << "  --packets N --payload-bytes N --seed N\n"
         << "  --loss P --duplicate P --corruption P --reorder P\n"
+        << "  --loss-burst-enter P --loss-burst-exit P --loss-burst-rate P\n"
         << "  --latency-ms N --jitter-ms N --reorder-delay-ms N\n"
         << "  --bandwidth-kib N --max-packet-bytes N --trace PATH\n"
         << "  --summary-json PATH writes a versioned machine-readable report.\n"
@@ -286,6 +287,12 @@ bool parse(int argc, char** argv, Options& options) {
             if (!parse_double(value, options.profile.corruption_rate)) return false;
         } else if (argument == "--reorder") {
             if (!parse_double(value, options.profile.reorder_rate)) return false;
+        } else if (argument == "--loss-burst-enter") {
+            if (!parse_double(value, options.profile.loss_burst_enter_rate)) return false;
+        } else if (argument == "--loss-burst-exit") {
+            if (!parse_double(value, options.profile.loss_burst_exit_rate)) return false;
+        } else if (argument == "--loss-burst-rate") {
+            if (!parse_double(value, options.profile.loss_burst_rate)) return false;
         } else if (argument == "--latency-ms") {
             if (!parse_nonnegative_milliseconds(value, options.profile.base_latency)) return false;
         } else if (argument == "--jitter-ms") {

@@ -49,7 +49,10 @@ void validate_summary_for_json(const SimulationSummary& summary) {
     if (!valid_probability(summary.profile.loss_rate) ||
         !valid_probability(summary.profile.duplicate_rate) ||
         !valid_probability(summary.profile.corruption_rate) ||
-        !valid_probability(summary.profile.reorder_rate)) {
+        !valid_probability(summary.profile.reorder_rate) ||
+        !valid_probability(summary.profile.loss_burst_enter_rate) ||
+        !valid_probability(summary.profile.loss_burst_exit_rate) ||
+        !valid_probability(summary.profile.loss_burst_rate)) {
         throw std::invalid_argument("summary fault probabilities must be finite values in [0, 1]");
     }
     if (summary.profile.base_latency < SimTime::zero() ||
@@ -130,7 +133,10 @@ SimulationSummary make_simulation_summary(
     if (!valid_probability(profile.loss_rate) ||
         !valid_probability(profile.duplicate_rate) ||
         !valid_probability(profile.corruption_rate) ||
-        !valid_probability(profile.reorder_rate)) {
+        !valid_probability(profile.reorder_rate) ||
+        !valid_probability(profile.loss_burst_enter_rate) ||
+        !valid_probability(profile.loss_burst_exit_rate) ||
+        !valid_probability(profile.loss_burst_rate)) {
         throw std::invalid_argument("fault probabilities must be finite values in [0, 1]");
     }
     if (profile.base_latency < SimTime::zero() ||
@@ -248,6 +254,9 @@ void write_summary_json(const SimulationSummary& summary, std::ostream& output) 
            << "      \"duplicate_rate\": " << summary.profile.duplicate_rate << ",\n"
            << "      \"corruption_rate\": " << summary.profile.corruption_rate << ",\n"
            << "      \"reorder_rate\": " << summary.profile.reorder_rate << ",\n"
+           << "      \"loss_burst_enter_rate\": " << summary.profile.loss_burst_enter_rate << ",\n"
+           << "      \"loss_burst_exit_rate\": " << summary.profile.loss_burst_exit_rate << ",\n"
+           << "      \"loss_burst_rate\": " << summary.profile.loss_burst_rate << ",\n"
            << "      \"base_latency_ns\": " << summary.profile.base_latency.count() << ",\n"
            << "      \"jitter_ns\": " << summary.profile.jitter.count() << ",\n"
            << "      \"reorder_delay_ns\": " << summary.profile.reorder_delay.count() << ",\n"

@@ -88,7 +88,10 @@
         "jitter_ns",
         "reorder_delay_ns",
         "bandwidth_bytes_per_second",
-        "max_packet_bytes"
+        "max_packet_bytes",
+        "loss_burst_enter_rate",
+        "loss_burst_exit_rate",
+        "loss_burst_rate"
       ],
       "properties": {
         "loss_rate": {
@@ -130,6 +133,21 @@
         "max_packet_bytes": {
           "type": "integer",
           "minimum": 1
+        },
+        "loss_burst_enter_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "loss_burst_exit_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "loss_burst_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         }
       }
     },
