@@ -60,7 +60,7 @@ if(NETCHAOS_BUILD_FUZZERS)
  target_compile_options(netchaos PRIVATE
   -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
  target_link_options(netchaos INTERFACE -fsanitize=address,undefined)
- foreach(fuzz_target IN ITEMS trace scenario)
+ foreach(fuzz_target IN ITEMS trace scenario simulation)
   add_executable(netchaos-fuzz-${fuzz_target} fuzz/fuzz_${fuzz_target}.cpp)
   target_compile_options(netchaos-fuzz-${fuzz_target} PRIVATE
    -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)

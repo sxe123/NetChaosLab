@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Fuzz the VirtualNetwork send/delivery lifecycle with accounting, trace-count, delivery-order, byte-total, and queue-drain invariants.
 - Move packet events out of the delivery heap instead of copying payload buffers on every receive.
 - Reject UDP I/O on moved-from socket objects before touching the invalid native handle.
 - Make UDP loopback sockets movable with single-owner native-handle transfer semantics.
