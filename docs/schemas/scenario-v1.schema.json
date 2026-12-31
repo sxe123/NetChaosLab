@@ -9,26 +9,26 @@
     "packets": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 18446744073709552000,
+      "maximum": 18446744073709551615,
       "default": 10000
     },
     "seed": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 18446744073709552000,
+      "maximum": 18446744073709551615,
       "default": 42
     },
     "payload_bytes": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 18446744073709552000,
+      "maximum": 18446744073709551615,
       "default": 128,
       "description": "Must fit the platform size_t type and must not exceed max_packet_bytes after defaults are applied."
     },
     "max_packet_bytes": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 18446744073709552000,
+      "maximum": 18446744073709551615,
       "default": 65536,
       "description": "Must fit the platform size_t type."
     },
@@ -80,7 +80,7 @@
     "bandwidth_kib": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 18014398509481984,
+      "maximum": 18014398509481983,
       "default": 0,
       "description": "KiB per second. Conversion to bytes per second must fit uint64."
     },
@@ -105,7 +105,7 @@
     "max_pending_packets": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 18446744073709552000,
+      "maximum": 18446744073709551615,
       "default": 0,
       "description": "Maximum queued packet copies per directed link; zero means unlimited. Must fit the platform size_t type."
     }

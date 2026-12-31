@@ -54,6 +54,7 @@ NC_TEST(scenario_json_keeps_defaults_for_omitted_fields) {
     NC_CHECK(scenario.profile.loss_burst_enter_rate == 0.0);
     NC_CHECK(scenario.profile.loss_burst_exit_rate == 0.1);
     NC_CHECK(scenario.profile.loss_burst_rate == 1.0);
+    NC_CHECK(scenario.profile.max_pending_packets == 0U);
     NC_CHECK(scenario.profile.base_latency.count() == 40000000);
 }
 

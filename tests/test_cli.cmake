@@ -172,3 +172,34 @@ if(NOT "${json_error}" STREQUAL "NOTFOUND" OR
    NOT "${delivered_queue_packets}" STREQUAL "1")
     message(FATAL_ERROR "finite queue should deliver the one admitted packet")
 endif()
+
+# A rejected duplicate copy is not counted as original packet loss.
+set(duplicate_queue_report "${NETCHAOS_TEST_DIR}/duplicate-queue-limited.json")
+run_cli("0"
+    --packets 1
+    --seed 22
+    --duplicate 1
+    --max-pending-packets 1
+    --summary-json "${duplicate_queue_report}"
+)
+file(READ "${duplicate_queue_report}" duplicate_queue_json)
+string(JSON original_drops ERROR_VARIABLE json_error
+    GET "${duplicate_queue_json}" packets dropped)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${original_drops}" STREQUAL "0")
+    message(FATAL_ERROR "duplicate-copy overflow must not count as original packet loss")
+endif()
+string(JSON scheduled_duplicates ERROR_VARIABLE json_error
+    GET "${duplicate_queue_json}" packets duplicate_copies_scheduled)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${scheduled_duplicates}" STREQUAL "0")
+    message(FATAL_ERROR "a rejected duplicate copy must not count as scheduled")
+endif()
+string(JSON duplicate_overflow ERROR_VARIABLE json_error
+    GET "${duplicate_queue_json}" packets duplicate_queue_dropped)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${duplicate_overflow}" STREQUAL "1")
+    message(FATAL_ERROR "duplicate queue overflow counter should be one")
+endif()
+string(JSON original_delivery_count ERROR_VARIABLE json_error
+    GET "${duplicate_queue_json}" packets delivered)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${original_delivery_count}" STREQUAL "1")
+    message(FATAL_ERROR "the original packet must remain queued and be delivered")
+endif()
