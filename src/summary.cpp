@@ -77,6 +77,11 @@ void validate_summary_for_json(const SimulationSummary& summary) {
     if (summary.stats.burst_dropped > summary.stats.dropped) {
         throw std::invalid_argument("summary burst-dropped count exceeds total drops");
     }
+    if (summary.stats.queue_dropped < summary.stats.duplicate_queue_dropped ||
+        summary.stats.queue_dropped - summary.stats.duplicate_queue_dropped >
+            summary.stats.dropped) {
+        throw std::invalid_argument("summary queue-drop counters are inconsistent");
+    }
     const std::uint64_t surviving = accepted - summary.stats.dropped;
     if (summary.stats.duplicated > surviving) {
         throw std::invalid_argument("summary duplicate count exceeds surviving packets");
@@ -162,6 +167,10 @@ SimulationSummary make_simulation_summary(
     }
     if (stats.burst_dropped > stats.dropped) {
         throw std::invalid_argument("burst-dropped count exceeds total dropped packets");
+    }
+    if (stats.queue_dropped < stats.duplicate_queue_dropped ||
+        stats.queue_dropped - stats.duplicate_queue_dropped > stats.dropped) {
+        throw std::invalid_argument("queue-drop counters are inconsistent");
     }
     const std::uint64_t surviving_packets =
         accepted_packets - stats.dropped;
@@ -268,7 +277,8 @@ void write_summary_json(const SimulationSummary& summary, std::ostream& output) 
            << "      \"reorder_delay_ns\": " << summary.profile.reorder_delay.count() << ",\n"
            << "      \"bandwidth_bytes_per_second\": "
            << summary.profile.bandwidth_bytes_per_second << ",\n"
-           << "      \"max_packet_bytes\": " << summary.profile.max_packet_bytes << "\n"
+           << "      \"max_packet_bytes\": " << summary.profile.max_packet_bytes << ",\n"
+           << "      \"max_pending_packets\": " << summary.profile.max_pending_packets << "\n"
            << "    }\n"
            << "  },\n"
            << "  \"packets\": {\n"
@@ -277,6 +287,8 @@ void write_summary_json(const SimulationSummary& summary, std::ostream& output) 
            << "    \"rejected\": " << summary.stats.rejected << ",\n"
            << "    \"dropped\": " << summary.stats.dropped << ",\n"
            << "    \"burst_dropped\": " << summary.stats.burst_dropped << ",\n"
+           << "    \"queue_dropped\": " << summary.stats.queue_dropped << ",\n"
+           << "    \"duplicate_queue_dropped\": " << summary.stats.duplicate_queue_dropped << ",\n"
            << "    \"delivered\": " << summary.stats.delivered << ",\n"
            << "    \"duplicate_copies_scheduled\": " << summary.stats.duplicated << ",\n"
            << "    \"corrupted\": " << summary.stats.corrupted << ",\n"

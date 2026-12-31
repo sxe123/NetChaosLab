@@ -63,6 +63,11 @@ std::uint64_t expected_deliveries(const NetworkStats& stats) {
         throw std::invalid_argument(
             "burst-dropped count exceeds total dropped packets");
     }
+    if (stats.queue_dropped < stats.duplicate_queue_dropped ||
+        stats.queue_dropped - stats.duplicate_queue_dropped > stats.dropped) {
+        throw std::invalid_argument(
+            "queue-drop counters are inconsistent");
+    }
     const std::uint64_t surviving = accepted - stats.dropped;
     if (stats.duplicated > surviving) {
         throw std::invalid_argument(
@@ -147,6 +152,9 @@ void add_route_stats(NetworkStats& total,
     total.rejected = add_saturated(total.rejected, route.rejected);
     total.dropped = add_saturated(total.dropped, route.dropped);
     total.burst_dropped = add_saturated(total.burst_dropped, route.burst_dropped);
+    total.queue_dropped = add_saturated(total.queue_dropped, route.queue_dropped);
+    total.duplicate_queue_dropped = add_saturated(
+        total.duplicate_queue_dropped, route.duplicate_queue_dropped);
     total.duplicated = add_saturated(total.duplicated, route.duplicated);
     total.corrupted = add_saturated(total.corrupted, route.corrupted);
     total.delivered = add_saturated(total.delivered, route.delivered);
@@ -162,6 +170,8 @@ bool same_aggregate_counters(const NetworkStats& left,
            left.rejected == right.rejected &&
            left.dropped == right.dropped &&
            left.burst_dropped == right.burst_dropped &&
+           left.queue_dropped == right.queue_dropped &&
+           left.duplicate_queue_dropped == right.duplicate_queue_dropped &&
            left.duplicated == right.duplicated &&
            left.corrupted == right.corrupted &&
            left.delivered == right.delivered &&
@@ -259,7 +269,8 @@ void write_profile_json(std::ostream& output,
            << "\"reorder_delay_ns\":" << profile.reorder_delay.count() << ","
            << "\"bandwidth_bytes_per_second\":"
            << profile.bandwidth_bytes_per_second << ","
-           << "\"max_packet_bytes\":" << profile.max_packet_bytes
+           << "\"max_packet_bytes\":" << profile.max_packet_bytes << ","
+           << "\"max_pending_packets\":" << profile.max_pending_packets
            << "}";
 }
 
@@ -273,6 +284,8 @@ void write_packet_stats_json(std::ostream& output,
            << "\"rejected\":" << stats.rejected << ","
            << "\"dropped\":" << stats.dropped << ","
            << "\"burst_dropped\":" << stats.burst_dropped << ","
+           << "\"queue_dropped\":" << stats.queue_dropped << ","
+           << "\"duplicate_queue_dropped\":" << stats.duplicate_queue_dropped << ","
            << "\"delivered\":" << stats.delivered << ","
            << "\"duplicate_copies_scheduled\":" << stats.duplicated << ","
            << "\"corrupted\":" << stats.corrupted << ","
