@@ -102,9 +102,24 @@ void VirtualNetwork::emit(TraceKind kind, SimTime time, const Packet& packet,
     }
 }
 
-void VirtualNetwork::queue_packet(Packet packet, SimTime now,
+bool VirtualNetwork::queue_packet(Packet packet, SimTime now,
                                   SimTime extra_delay, SimTime sampled_jitter,
                                   bool duplicate_copy) {
+    if (profile_.max_pending_packets != 0U &&
+        events_.size() >= profile_.max_pending_packets) {
+        ++stats_.queue_dropped;
+        if (duplicate_copy) {
+            ++stats_.duplicate_queue_dropped;
+        } else {
+            ++stats_.dropped;
+        }
+        emit(TraceKind::dropped, now, packet,
+             duplicate_copy
+                 ? "duplicate copy dropped: queue capacity reached"
+                 : "packet dropped: queue capacity reached");
+        return false;
+    }
+
     const SimTime start = std::max(now, next_transmit_time_);
     const SimTime tx = serialization_time(packet.payload.size());
 
@@ -135,6 +150,7 @@ void VirtualNetwork::queue_packet(Packet packet, SimTime now,
             payload_size,
             duplicate_copy ? "duplicate scheduled" : "scheduled for delivery"});
     }
+    return true;
 }
 
 bool VirtualNetwork::send(Packet packet, SimTime now) {
@@ -207,11 +223,14 @@ bool VirtualNetwork::send(Packet packet, SimTime now) {
         duplicate_packet = packet;
     }
 
-    queue_packet(std::move(packet), now, reorder, original_jitter, false);
-    if (duplicate) {
-        ++stats_.duplicated;
+    if (!queue_packet(std::move(packet), now, reorder,
+                      original_jitter, false)) {
+        return true;
+    }
+    if (duplicate &&
         queue_packet(std::move(duplicate_packet), now, reorder,
-                     random_jitter(), true);
+                     random_jitter(), true)) {
+        ++stats_.duplicated;
     }
     return true;
 }

@@ -23,8 +23,8 @@ private:
  [[nodiscard]] SimTime random_jitter() noexcept;
  [[nodiscard]] SimTime serialization_time(std::size_t bytes) const noexcept;
  void emit(TraceKind kind,SimTime time,const Packet& packet,std::string detail={});
- void queue_packet(Packet packet, SimTime now, SimTime extra_delay,
-                      SimTime sampled_jitter, bool duplicate_copy);
+ [[nodiscard]] bool queue_packet(Packet packet, SimTime now, SimTime extra_delay,
+                                     SimTime sampled_jitter, bool duplicate_copy);
  FaultProfile profile_; SeededRng rng_; NetworkStats stats_; TraceSink trace_sink_;
  std::vector<Event> events_;
  std::uint64_t next_event_order_{0}; SimTime next_transmit_time_{0};
