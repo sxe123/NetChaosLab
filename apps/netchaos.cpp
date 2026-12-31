@@ -3,6 +3,7 @@
 #include "netchaos/virtual_network.hpp"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -11,7 +12,9 @@
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -21,6 +24,12 @@ struct Options {
     std::size_t payload_bytes{128};
     netchaos::FaultProfile profile{};
     std::optional<std::filesystem::path> trace_path;
+};
+
+struct ReplayOptions {
+    std::optional<std::filesystem::path> input_path;
+    std::optional<std::filesystem::path> output_path;
+    bool verbose{false};
 };
 
 template <class T>
@@ -57,8 +66,132 @@ void usage() {
         << "  --packets N --payload-bytes N --seed N\n"
         << "  --loss P --duplicate P --corruption P --reorder P\n"
         << "  --latency-ms N --jitter-ms N --reorder-delay-ms N\n"
-        << "  --bandwidth-kib N --max-packet-bytes N --trace PATH --help\n"
+        << "  --bandwidth-kib N --max-packet-bytes N --trace PATH\n"
+        << "Replay a recorded event stream:\n"
+        << "  netchaos-cli --replay-trace FILE [--replay-output PATH] [--replay-verbose]\n"
+        << "  --replay-verbose writes replayed JSONL events to stdout; summary goes to stderr.\n"
         << "Scenario values are loaded first; command-line options override them.\n";
+}
+
+bool has_replay_option(int argc, char** argv) {
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view argument{argv[i]};
+        if (argument == "--replay-trace" || argument == "--replay-output" ||
+            argument == "--replay-verbose") {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool parse_replay_options(int argc, char** argv, ReplayOptions& options) {
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view argument{argv[i]};
+        if (argument == "--replay-verbose") {
+            if (options.verbose) {
+                std::cerr << "repeated --replay-verbose option\n";
+                return false;
+            }
+            options.verbose = true;
+        } else if (argument == "--replay-trace" ||
+                   argument == "--replay-output") {
+            if (i + 1 >= argc) {
+                std::cerr << "missing value for " << argument << '\n';
+                return false;
+            }
+            const std::filesystem::path value{argv[++i]};
+            if (argument == "--replay-trace") {
+                if (options.input_path) {
+                    std::cerr << "repeated --replay-trace option\n";
+                    return false;
+                }
+                options.input_path = value;
+            } else {
+                if (options.output_path) {
+                    std::cerr << "repeated --replay-output option\n";
+                    return false;
+                }
+                options.output_path = value;
+            }
+        } else {
+            std::cerr << "option '" << argument
+                      << "' cannot be combined with trace replay mode\n";
+            return false;
+        }
+    }
+
+    if (!options.input_path) {
+        std::cerr << "--replay-trace FILE is required in replay mode\n";
+        return false;
+    }
+    return true;
+}
+
+int run_trace_replay(const ReplayOptions& options) {
+    try {
+        netchaos::TraceReplay replay{
+            netchaos::read_jsonl(*options.input_path)};
+
+        // The enum declaration order is the stable index order used here.
+        static constexpr std::array<const char*, 7> kind_names{
+            "submitted", "dropped", "queued", "duplicated",
+            "corrupted", "delivered", "rejected"
+        };
+        std::array<std::uint64_t, kind_names.size()> counts{};
+        bool has_time = false;
+        netchaos::SimTime minimum_time{};
+        netchaos::SimTime maximum_time{};
+
+        while (const netchaos::TraceEvent* event = replay.next()) {
+            const auto kind_index =
+                static_cast<std::size_t>(event->kind);
+            if (kind_index < counts.size()) {
+                ++counts[kind_index];
+            }
+
+            if (!has_time) {
+                minimum_time = event->time;
+                maximum_time = event->time;
+                has_time = true;
+            } else {
+                minimum_time = std::min(minimum_time, event->time);
+                maximum_time = std::max(maximum_time, event->time);
+            }
+        }
+
+        if (options.output_path) {
+            netchaos::write_jsonl(replay.events(), *options.output_path);
+        }
+        if (options.verbose) {
+            // Keep stdout as valid JSONL when verbose replay is requested.
+            netchaos::write_jsonl(replay.events(), std::cout);
+        }
+
+        std::ostream& summary = options.verbose ? std::cerr : std::cout;
+        summary << "NetChaosLab trace replay summary\n"
+                << "  input: " << options.input_path->string() << '\n'
+                << "  events: " << replay.events().size() << '\n';
+
+        for (std::size_t i = 0; i < kind_names.size(); ++i) {
+            summary << "  " << kind_names[i] << ": " << counts[i] << '\n';
+        }
+
+        if (has_time) {
+            summary << "  virtual time range: " << minimum_time.count()
+                    << " .. " << maximum_time.count() << " ns\n";
+        } else {
+            summary << "  virtual time range: empty trace\n";
+        }
+
+        if (options.output_path) {
+            summary << "  replay output: " << options.output_path->string() << '\n';
+        }
+        summary << "  playback: original event emission order; no wall-clock delays\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << "replay error: " << error.what() << '\n';
+        return 1;
+    }
 }
 
 bool find_scenario_path(int argc, char** argv,
@@ -148,6 +281,14 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::string_view{argv[1]} == "--help") {
         usage();
         return 0;
+    }
+
+    if (has_replay_option(argc, argv)) {
+        ReplayOptions replay_options;
+        if (!parse_replay_options(argc, argv, replay_options)) {
+            return 2;
+        }
+        return run_trace_replay(replay_options);
     }
 
     std::optional<std::filesystem::path> scenario_path;

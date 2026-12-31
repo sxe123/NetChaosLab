@@ -16,10 +16,15 @@ Game/test adapter -> Packet -> VirtualNetwork::send
 A run is deterministic when version/compiler behavior, FaultProfile, RNG seed, call order/timestamps, and packet contents/metadata are identical. The simulator does not read the system clock, sleep, create worker threads, or use global random state. Within each `VirtualNetwork`, equal-time events use a monotonically increasing order counter; `EndpointNetwork` preserves route order (source, destination) and then each link's internal event order for equal timestamps.
 
 ## Fault model
-Each accepted packet is evaluated for loss. Surviving packets may be corrupted, delayed for reordering, and duplicated. The bandwidth shaper is global. Reordering adds a seeded extra delay; it does not guarantee that a specific pair reverses order.
+Each accepted packet is evaluated for loss. Surviving packets may be corrupted, delayed for reordering, and duplicated. `VirtualNetwork` applies one bandwidth shaper to its single directed link. `EndpointNetwork` creates an independent shaper and seeded random stream for each directed endpoint pair. Reordering adds a seeded extra delay; it does not guarantee that a specific pair reverses order.
 
 ## Time and threading
-All times use nanoseconds. Applications own the virtual clock. Latency is one-way; jitter is symmetric and sampled uniformly. Scheduling and serialization additions use saturating arithmetic at the `SimTime` limits so extreme test inputs do not overflow signed timestamps. VirtualNetwork is not thread-safe. The trace callback executes synchronously and should not block, throw, or re-enter the same instance.
+All times use nanoseconds. Applications own the virtual clock. Latency is one-way; jitter is symmetric and sampled uniformly. Scheduling and serialization additions use saturating arithmetic at the `SimTime` limits so extreme test inputs do not overflow signed timestamps. `VirtualNetwork` and `EndpointNetwork` are not thread-safe. The trace callback executes synchronously and should not block, throw, or re-enter the same instance.
+
+## Trace record order
+Trace sinks receive events synchronously at the point each event is emitted. JSONL preserves this callback order; it does not sort records by `time_ns`. For example, a delivery callback may be recorded after later send callbacks even when its virtual delivery timestamp is smaller. This ordering is intentional and is part of the deterministic trace contract. `TraceReplay` consumes records in stored order and does not sleep or reorder by timestamp.
+
+The JSONL reader validates the complete record schema and numeric ranges. File input is bounded to 64 MiB, each record to 1 MiB, and one million events per trace. The replay API is an event-history player, not a packet-level simulator: trace records do not include payload contents.
 
 ## Counters
 `submitted` counts every call to `send()`. A packet rejected by a hard limit increments `rejected` and returns `false`; a packet accepted and then dropped by the simulated link increments `dropped` and returns `true`. CLI loss percentage is calculated from accepted packets (`submitted - rejected`), so configuration-limit rejections are not reported as network loss.
@@ -27,9 +32,7 @@ All times use nanoseconds. Applications own the virtual clock. Latency is one-wa
 ## Boundaries
 This is an in-process test simulator, not a socket proxy or production transport. It does not model congestion control, NAT, TCP retransmission, routing, encryption, or application recovery.
 
-
 ## Multi-endpoint model
-
 `EndpointNetwork` composes independent directed links identified by the `(source, destination)` endpoint pair. For example, the profile for client A to the game server is separate from the profile for the game server to client A; each direction has its own latency, jitter, loss, duplication, corruption, reordering, serialization clock, pending queue, and deterministic random stream.
 
 Links without an explicit profile use the network's default profile. Route seeds are derived from the network seed and the endpoint pair, so traffic on one route does not consume another route's random sequence. `receive_ready()` merges ready deliveries from all links and sorts by virtual delivery time, preserving deterministic order for equal timestamps.
