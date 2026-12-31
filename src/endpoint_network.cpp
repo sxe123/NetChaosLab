@@ -162,6 +162,8 @@ NetworkStats EndpointNetwork::stats() const noexcept {
         add_saturated(total.rejected, current.rejected);
         add_saturated(total.dropped, current.dropped);
         add_saturated(total.burst_dropped, current.burst_dropped);
+        add_saturated(total.queue_dropped, current.queue_dropped);
+        add_saturated(total.duplicate_queue_dropped, current.duplicate_queue_dropped);
         add_saturated(total.duplicated, current.duplicated);
         add_saturated(total.corrupted, current.corrupted);
         add_saturated(total.delivered, current.delivered);
