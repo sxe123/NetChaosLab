@@ -83,8 +83,9 @@ bool socket_failed(int result) noexcept {
 #endif
 
 std::string socket_error_message(const char* operation) {
+    const int error = last_socket_error();
     return std::string(operation) + " failed with socket error " +
-           std::to_string(last_socket_error());
+           std::to_string(error);
 }
 
 constexpr std::chrono::milliseconds max_receive_timeout =

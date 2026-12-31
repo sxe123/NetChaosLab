@@ -49,3 +49,8 @@ The CLI accepts a reusable numeric profile through `--scenario FILE`. The reposi
 Supported fields: `packets`, `payload_bytes`, `seed`, `loss`, `duplicate`, `corruption`, `reorder`, `latency_ms`, `jitter_ms`, `reorder_delay_ms`, `bandwidth_kib`, and `max_packet_bytes`.
 
 Values must be JSON numbers. Integer fields reject fractions and negative values. Probabilities must be finite and within `[0, 1]`. Duplicate and unknown keys, malformed JSON, packet sizes above the configured maximum, and files larger than 1 MiB are rejected. CLI options are applied after the scenario file and therefore override matching scenario values.
+
+
+## Scenario schema
+
+The machine-readable format contract is published at [scenario-v1.schema.json](schemas/scenario-v1.schema.json). The schema documents the numeric types, ranges, optional properties, and defaults. The C++ parser additionally enforces platform-specific `size_t` limits, the effective `payload_bytes <= max_packet_bytes` rule, and the 1 MiB input bound.

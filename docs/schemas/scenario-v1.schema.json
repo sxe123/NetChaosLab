@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/sxe123/NetChaosLab/blob/main/docs/schemas/scenario-v1.schema.json",
+  "title": "NetChaosLab numeric scenario",
+  "description": "Optional numeric overrides for a NetChaosLab simulation. Omitted properties retain the library and CLI defaults.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "packets": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 10000
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 42
+    },
+    "payload_bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 128,
+      "description": "Must fit the platform size_t type and must not exceed max_packet_bytes after defaults are applied."
+    },
+    "max_packet_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 18446744073709551615,
+      "default": 65536,
+      "description": "Must fit the platform size_t type."
+    },
+    "loss": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+    "duplicate": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+    "corruption": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+    "reorder": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+    "latency_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9223372036854,
+      "default": 40,
+      "description": "Must convert to a signed 64-bit nanosecond timestamp without overflow."
+    },
+    "jitter_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9223372036854,
+      "default": 0,
+      "description": "Must convert to a signed 64-bit nanosecond timestamp without overflow."
+    },
+    "reorder_delay_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9223372036854,
+      "default": 80,
+      "description": "Must convert to a signed 64-bit nanosecond timestamp without overflow."
+    },
+    "bandwidth_kib": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18014398509481983,
+      "default": 0,
+      "description": "KiB per second. Conversion to bytes per second must fit uint64."
+    }
+  }
+}

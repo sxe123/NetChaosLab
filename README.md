@@ -21,7 +21,7 @@ It is intentionally transport-agnostic: it does not replace ENet, GameNetworking
 - Basic counters: submitted, rejected, delivered, dropped, corrupted, and duplicated packets; byte totals and peak queue depth.
 - CLI latency summaries (average and p50/p95/p99) calculated from virtual send-to-delivery times.
 - JSON Lines event traces for investigation and external analysis, with a strict bounded reader and deterministic event replay.
-- Dependency-free JSON scenario files with strict field validation; CLI flags can override scenario values.
+- Dependency-free JSON scenario files with strict field validation and a published JSON Schema; CLI flags can override scenario values.
 - Independent per-endpoint, per-direction links through the `EndpointNetwork` API, each with its own latency, loss, bandwidth, queue, and deterministic random stream.
 - Localhost-only IPv4 UDP loopback sockets for exercising real packet codecs and datagram boundaries.
 - Versioned JSON simulation summary reports with packet counters, fault-profile settings, loss rate, and latency percentiles.
@@ -72,6 +72,9 @@ netchaos::write_summary_json(report, "summary.json");
 ```
 
 ### Run a saved JSON scenario
+
+The accepted format is specified in [scenario-v1.schema.json](docs/schemas/scenario-v1.schema.json).
+
 
 The repository includes `scenarios/unstable-wifi.json`:
 

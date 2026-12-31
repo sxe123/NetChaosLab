@@ -1,6 +1,6 @@
 # Parser fuzzing
 
-NetChaosLab includes an optional libFuzzer target for the strict JSONL trace reader. It is disabled by default and does not add a dependency to normal builds.
+NetChaosLab includes optional libFuzzer targets for the strict JSONL trace reader and numeric scenario parser. They are disabled by default and add no dependency to normal builds.
 
 ## Requirements
 
