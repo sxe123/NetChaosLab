@@ -176,3 +176,50 @@ NC_TEST(trace_reader_accepts_an_empty_stream) {
     NC_CHECK(replay.empty());
     NC_CHECK(replay.next() == nullptr);
 }
+
+NC_TEST(trace_reader_rejects_invalid_utf8_sequences) {
+    const std::string prefix =
+        "{\"kind\":\"submitted\",\"time_ns\":0,\"packet_id\":1,"
+        "\"source\":1,\"destination\":2,\"sequence\":1,"
+        "\"payload_size\":0,\"detail\":\"";
+    const std::string suffix = "\"}\n";
+
+    const std::vector<std::string> invalid_sequences{
+        std::string{"\xC0\xAF", 2},       // Overlong two-byte sequence.
+        std::string{"\xED\xA0\x80", 3}, // UTF-8 encoded surrogate.
+        std::string{"\xF4\x90\x80\x80", 4}, // Above U+10FFFF.
+        std::string{"\xE2\x82", 2}      // Truncated three-byte sequence.
+    };
+
+    for (const auto& invalid : invalid_sequences) {
+        std::istringstream input{prefix + invalid + suffix};
+        bool threw = false;
+        try {
+            (void)netchaos::read_jsonl(input);
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        NC_CHECK(threw);
+    }
+}
+
+NC_TEST(trace_writer_rejects_invalid_utf8_before_writing_any_records) {
+    netchaos::TraceEvent valid;
+    valid.kind = netchaos::TraceKind::submitted;
+    valid.detail = "valid";
+
+    netchaos::TraceEvent invalid;
+    invalid.kind = netchaos::TraceKind::queued;
+    invalid.detail = std::string{"\xC0\xAF", 2};
+
+    std::ostringstream output;
+    bool threw = false;
+    try {
+        netchaos::write_jsonl({valid, invalid}, output);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    NC_CHECK(threw);
+    NC_CHECK(output.str().empty());
+}

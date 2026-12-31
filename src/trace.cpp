@@ -20,6 +20,54 @@ constexpr std::size_t max_trace_file_bytes = 64U * 1024U * 1024U;
 constexpr std::size_t max_trace_line_bytes = 1024U * 1024U;
 constexpr std::size_t max_trace_events = 1'000'000U;
 
+bool is_valid_utf8(std::string_view text) noexcept {
+    std::size_t position = 0;
+    while (position < text.size()) {
+        const auto first = static_cast<unsigned char>(text[position]);
+        if (first <= 0x7FU) {
+            ++position;
+            continue;
+        }
+
+        std::size_t sequence_length = 0;
+        if (first >= 0xC2U && first <= 0xDFU) {
+            sequence_length = 2U;
+        } else if (first >= 0xE0U && first <= 0xEFU) {
+            sequence_length = 3U;
+        } else if (first >= 0xF0U && first <= 0xF4U) {
+            sequence_length = 4U;
+        } else {
+            return false;
+        }
+
+        if (sequence_length > text.size() - position) {
+            return false;
+        }
+
+        const auto second =
+            static_cast<unsigned char>(text[position + 1U]);
+        if ((second & 0xC0U) != 0x80U) {
+            return false;
+        }
+        if ((first == 0xE0U && second < 0xA0U) ||
+            (first == 0xEDU && second > 0x9FU) ||
+            (first == 0xF0U && second < 0x90U) ||
+            (first == 0xF4U && second > 0x8FU)) {
+            return false;
+        }
+
+        for (std::size_t offset = 2U; offset < sequence_length; ++offset) {
+            const auto continuation =
+                static_cast<unsigned char>(text[position + offset]);
+            if ((continuation & 0xC0U) != 0x80U) {
+                return false;
+            }
+        }
+        position += sequence_length;
+    }
+    return true;
+}
+
 struct JsonValue {
     std::string value;
     bool is_string{false};
@@ -150,6 +198,9 @@ private:
                 static_cast<unsigned char>(input_[position_++]);
 
             if (ch == static_cast<unsigned char>('"')) {
+                if (!is_valid_utf8(output)) {
+                    fail("string contains invalid UTF-8");
+                }
                 return output;
             }
             if (ch < 0x20U) {
@@ -364,6 +415,13 @@ const char* to_string(TraceKind kind) noexcept {
 }
 
 void write_jsonl(const std::vector<TraceEvent>& events, std::ostream& output) {
+    for (const auto& event : events) {
+        if (!is_valid_utf8(event.detail)) {
+            throw std::invalid_argument(
+                "trace detail contains invalid UTF-8");
+        }
+    }
+
     for (const auto& event : events) {
         output << "{\"kind\":\"" << to_string(event.kind)
                << "\",\"time_ns\":" << event.time.count()
