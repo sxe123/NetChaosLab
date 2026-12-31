@@ -241,3 +241,52 @@ NC_TEST(endpoint_network_returns_detached_route_snapshots_in_sorted_order) {
     NC_CHECK(snapshots.size() == 2U);
     NC_CHECK(snapshots[0].stats.delivered == 1U);
 }
+
+NC_TEST(endpoint_network_k_way_merge_preserves_route_order_for_large_equal_time_batches) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 101};
+    netchaos::FaultProfile zero_latency;
+    zero_latency.base_latency = netchaos::SimTime{0};
+    zero_latency.jitter = netchaos::SimTime{0};
+    zero_latency.reorder_delay = netchaos::SimTime{0};
+
+    constexpr std::size_t route_count = 24U;
+    constexpr std::size_t packets_per_route = 32U;
+    for (std::size_t route = 0U; route < route_count; ++route) {
+        const auto source = static_cast<netchaos::EndpointId>(route + 1U);
+        const auto destination =
+            static_cast<netchaos::EndpointId>(route + 100U);
+        network.set_link_profile(source, destination, zero_latency);
+
+        for (std::size_t packet_index = 0U;
+             packet_index < packets_per_route; ++packet_index) {
+            const std::uint64_t packet_id =
+                static_cast<std::uint64_t>(route * packets_per_route +
+                                           packet_index + 1U);
+            netchaos::Packet packet{
+                packet_id,
+                source,
+                destination,
+                static_cast<std::uint32_t>(packet_index),
+                {static_cast<std::byte>(packet_index & 0xFFU)}
+            };
+            NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+        }
+    }
+
+    const auto deliveries = network.receive_ready(netchaos::SimTime{0});
+    NC_CHECK(deliveries.size() == route_count * packets_per_route);
+    for (std::size_t route = 0U; route < route_count; ++route) {
+        for (std::size_t packet_index = 0U;
+             packet_index < packets_per_route; ++packet_index) {
+            const std::size_t output_index =
+                route * packets_per_route + packet_index;
+            const std::uint64_t expected_id =
+                static_cast<std::uint64_t>(route * packets_per_route +
+                                           packet_index + 1U);
+            NC_CHECK(deliveries[output_index].packet.id == expected_id);
+            NC_CHECK(deliveries[output_index].delivered_at ==
+                     netchaos::SimTime{0});
+        }
+    }
+    NC_CHECK(network.pending() == 0U);
+}
