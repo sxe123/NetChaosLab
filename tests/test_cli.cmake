@@ -146,3 +146,29 @@ file(SHA256 "${scenario}" scenario_hash_after_summary)
 if(NOT "${scenario_hash_before}" STREQUAL "${scenario_hash_after_summary}")
     message(FATAL_ERROR "summary output overwrote its input scenario")
 endif()
+
+# A finite drop-tail queue bounds pending packets and reports overflow separately.
+set(queue_report "${NETCHAOS_TEST_DIR}/queue-limited.json")
+run_cli("0"
+    --packets 3
+    --seed 21
+    --max-pending-packets 1
+    --summary-json "${queue_report}"
+)
+file(READ "${queue_report}" queue_json)
+string(JSON queue_limit ERROR_VARIABLE json_error
+    GET "${queue_json}" simulation fault_profile max_pending_packets)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${queue_limit}" STREQUAL "1")
+    message(FATAL_ERROR "CLI queue limit was not included in the report: ${json_error}")
+endif()
+string(JSON queued_drops ERROR_VARIABLE json_error
+    GET "${queue_json}" packets queue_dropped)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${queued_drops}" STREQUAL "2")
+    message(FATAL_ERROR "finite queue should drop two packets: ${json_error}")
+endif()
+string(JSON delivered_queue_packets ERROR_VARIABLE json_error
+    GET "${queue_json}" packets delivered)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR
+   NOT "${delivered_queue_packets}" STREQUAL "1")
+    message(FATAL_ERROR "finite queue should deliver the one admitted packet")
+endif()
