@@ -201,3 +201,30 @@ NC_TEST(summary_writer_rejects_mutated_invalid_summary_objects) {
     }
     NC_CHECK(loss_rejected);
 }
+
+NC_TEST(summary_rejects_requested_count_and_corruption_counter_mismatches) {
+    netchaos::NetworkStats stats;
+    stats.submitted = 2;
+    stats.delivered = 2;
+
+    bool requested_count_rejected = false;
+    try {
+        (void)netchaos::make_simulation_summary(
+            1, 3, 0, netchaos::FaultProfile{}, stats,
+            {netchaos::Delivery{}, netchaos::Delivery{}});
+    } catch (const std::invalid_argument&) {
+        requested_count_rejected = true;
+    }
+    NC_CHECK(requested_count_rejected);
+
+    stats.corrupted = 3;
+    bool corruption_count_rejected = false;
+    try {
+        (void)netchaos::make_simulation_summary(
+            1, 2, 0, netchaos::FaultProfile{}, stats,
+            {netchaos::Delivery{}, netchaos::Delivery{}});
+    } catch (const std::invalid_argument&) {
+        corruption_count_rejected = true;
+    }
+    NC_CHECK(corruption_count_rejected);
+}

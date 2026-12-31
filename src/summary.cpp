@@ -57,6 +57,10 @@ void validate_summary_for_json(const SimulationSummary& summary) {
         throw std::invalid_argument("summary fault profile contains an invalid duration or packet limit");
     }
 
+    if (summary.requested_packets != summary.stats.submitted) {
+        throw std::invalid_argument(
+            "summary requested packet count does not match submitted count");
+    }
     if (summary.stats.rejected > summary.stats.submitted) {
         throw std::invalid_argument("summary rejected count exceeds submitted count");
     }
@@ -68,6 +72,9 @@ void validate_summary_for_json(const SimulationSummary& summary) {
     const std::uint64_t surviving = accepted - summary.stats.dropped;
     if (summary.stats.duplicated > surviving) {
         throw std::invalid_argument("summary duplicate count exceeds surviving packets");
+    }
+    if (summary.stats.corrupted > surviving) {
+        throw std::invalid_argument("summary corrupted count exceeds surviving packets");
     }
     const std::uint64_t max_value =
         std::numeric_limits<std::uint64_t>::max();
@@ -130,6 +137,10 @@ SimulationSummary make_simulation_summary(
         profile.max_packet_bytes == 0U) {
         throw std::invalid_argument("fault profile contains an invalid duration or packet limit");
     }
+    if (requested_packets != stats.submitted) {
+        throw std::invalid_argument(
+            "requested packet count does not match submitted packet statistics");
+    }
     if (stats.rejected > stats.submitted) {
         throw std::invalid_argument("rejected packet count exceeds submitted packet count");
     }
@@ -138,11 +149,14 @@ SimulationSummary make_simulation_summary(
     if (stats.dropped > accepted_packets) {
         throw std::invalid_argument("dropped packet count exceeds accepted packet count");
     }
-    if (stats.duplicated > accepted_packets - stats.dropped) {
-        throw std::invalid_argument("duplicate count exceeds surviving original packets");
-    }
     const std::uint64_t surviving_packets =
         accepted_packets - stats.dropped;
+    if (stats.duplicated > surviving_packets) {
+        throw std::invalid_argument("duplicate count exceeds surviving original packets");
+    }
+    if (stats.corrupted > surviving_packets) {
+        throw std::invalid_argument("corrupted packet count exceeds surviving originals");
+    }
     const std::uint64_t max_value =
         std::numeric_limits<std::uint64_t>::max();
     const std::uint64_t max_deliveries =
