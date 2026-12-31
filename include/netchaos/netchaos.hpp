@@ -1,8 +1,8 @@
 #pragma once
 #include "netchaos/endpoint_network.hpp"
-#include "netchaos/endpoint_summary.hpp"
 #include "netchaos/scenario.hpp"
 #include "netchaos/summary.hpp"
+#include "netchaos/endpoint_summary.hpp"
 #include "netchaos/seeded_rng.hpp"
 #include "netchaos/trace.hpp"
 #include "netchaos/types.hpp"

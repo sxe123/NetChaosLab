@@ -42,7 +42,7 @@ cmake --build build --config Release
 ctest --test-dir build --output-on-failure
 ```
 
-The library has no third-party runtime dependencies.
+The library has no third-party runtime dependencies. Build and run `netchaos-endpoints-example` to see a two-way route simulation that writes a per-route JSON report.
 
 ## Run a simulation
 

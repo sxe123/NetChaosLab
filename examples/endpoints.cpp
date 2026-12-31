@@ -1,4 +1,4 @@
-#include "netchaos/endpoint_network.hpp"
+#include "netchaos/netchaos.hpp"
 
 #include <chrono>
 #include <cstddef>
@@ -33,10 +33,20 @@ int main() {
 
     const auto deliveries =
         network.receive_ready(std::chrono::milliseconds{200});
-    const auto stats = network.stats();
+    const auto report = netchaos::make_endpoint_network_summary(
+        2026, 2, network, deliveries);
+    netchaos::write_endpoint_network_summary_json(
+        report, "endpoint-report.json");
 
-    std::cout << "delivered: " << deliveries.size() << '\n'
-              << "dropped: " << stats.dropped << '\n'
-              << "rejected: " << stats.rejected << '\n';
+    std::cout << "delivered: " << report.stats.delivered << '\n'
+              << "dropped: " << report.stats.dropped << '\n'
+              << "rejected: " << report.stats.rejected << '\n'
+              << "route reports: " << report.routes.size() << '\n'
+              << "JSON report: endpoint-report.json\n";
+    for (const auto& route : report.routes) {
+        std::cout << route.source << " -> " << route.destination
+                  << ": loss " << route.loss_rate * 100.0 << "%, "
+                  << route.stats.delivered << " delivered\n";
+    }
     return 0;
 }
