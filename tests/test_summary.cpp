@@ -272,7 +272,7 @@ class CommaDecimalPunctuation : public std::numpunct<char> {
 protected:
     char do_decimal_point() const override { return ','; }
     char do_thousands_sep() const override { return '_'; }
-    std::string do_grouping() const override { return "\\3"; }
+    std::string do_grouping() const override { return "\3"; }
 };
 
 } // namespace

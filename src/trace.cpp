@@ -72,11 +72,20 @@ bool is_valid_utf8(std::string_view text) noexcept {
 class ClassicLocaleGuard {
 public:
     explicit ClassicLocaleGuard(std::ostream& output)
-        : output_(output), previous_(output.getloc()) {
+        : output_(output),
+          previous_(output.getloc()),
+          previous_flags_(output.flags()),
+          previous_fill_(output.fill()),
+          previous_precision_(output.precision()),
+          previous_width_(output.width()) {
         output_.imbue(std::locale::classic());
     }
 
     ~ClassicLocaleGuard() {
+        output_.flags(previous_flags_);
+        output_.fill(previous_fill_);
+        output_.precision(previous_precision_);
+        output_.width(previous_width_);
         try {
             output_.imbue(previous_);
         } catch (...) {
@@ -90,6 +99,10 @@ public:
 private:
     std::ostream& output_;
     std::locale previous_;
+    std::ios_base::fmtflags previous_flags_;
+    char previous_fill_;
+    std::streamsize previous_precision_;
+    std::streamsize previous_width_;
 };
 
 void validate_trace_event_utf8(const std::vector<TraceEvent>& events) {
