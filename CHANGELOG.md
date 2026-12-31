@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Remove redundant packet-payload copies when emitting queued/duplicate trace metadata.
 - Validate summary objects before opening output files so invalid reports cannot truncate existing data.
 - Parse CLI probabilities with locale-independent decimal rules and reject non-finite or out-of-range values before simulation.
 - Reject CLI output paths that alias each other or overwrite the input scenario, including normalized relative paths and symlinks.
