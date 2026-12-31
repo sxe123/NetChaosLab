@@ -269,7 +269,7 @@ void run_endpoint_case(const Options& options) {
               << packets_per_second << ','
               << mib_per_second << ','
               << last.delivered << ','
-              << last.bytes_delivered << '\\n';
+              << last.bytes_delivered << '\n';
 }
 
 void run_case(const Case& test_case, const Options& options) {
