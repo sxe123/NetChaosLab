@@ -4,6 +4,7 @@ option(NETCHAOS_BUILD_TESTS "Build the dependency-free test suite" ON)
 option(NETCHAOS_BUILD_CLI "Build the command-line runner" ON)
 option(NETCHAOS_BUILD_EXAMPLES "Build embedding examples" ON)
 option(NETCHAOS_ENABLE_SANITIZERS "Enable address and undefined-behavior sanitizers" OFF)
+option(NETCHAOS_BUILD_FUZZERS "Build optional Clang libFuzzer targets" OFF)
 add_library(netchaos src/virtual_network.cpp src/trace.cpp src/scenario.cpp src/endpoint_network.cpp src/summary.cpp)
 add_library(NetChaosLab::netchaos ALIAS netchaos)
 target_include_directories(netchaos PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)
@@ -41,4 +42,18 @@ install(EXPORT NetChaosLabTargets NAMESPACE NetChaosLab:: DESTINATION ${CMAKE_IN
 include(CMakePackageConfigHelpers)
 configure_package_config_file(cmake/NetChaosLabConfig.cmake.in ${CMAKE_CURRENT_BINARY_DIR}/NetChaosLabConfig.cmake INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/NetChaosLab)
 write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/NetChaosLabConfigVersion.cmake VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion)
+
+if(NETCHAOS_BUILD_FUZZERS)
+ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  message(FATAL_ERROR "NETCHAOS_BUILD_FUZZERS requires Clang with libFuzzer support")
+ endif()
+ target_compile_options(netchaos PRIVATE
+  -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
+ add_executable(netchaos-fuzz-trace fuzz/fuzz_trace.cpp)
+ target_compile_options(netchaos-fuzz-trace PRIVATE
+  -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
+ target_link_options(netchaos-fuzz-trace PRIVATE
+  -fsanitize=fuzzer,address,undefined)
+ target_link_libraries(netchaos-fuzz-trace PRIVATE NetChaosLab::netchaos)
+endif()
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/NetChaosLabConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/NetChaosLabConfigVersion.cmake DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/NetChaosLab)

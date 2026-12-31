@@ -24,6 +24,7 @@ It is intentionally transport-agnostic: it does not replace ENet, GameNetworking
 - Dependency-free JSON scenario files with strict field validation; CLI flags can override scenario values.
 - Independent per-endpoint, per-direction links through the `EndpointNetwork` API, each with its own latency, loss, bandwidth, queue, and deterministic random stream.
 - Versioned JSON simulation summary reports with packet counters, fault-profile settings, loss rate, and latency percentiles.
+- Optional Clang/libFuzzer target for the bounded JSONL trace parser.
 - Dependency-free CMake build and test suite.
 
 ## Build
@@ -204,7 +205,7 @@ Trace files are observational: they record packet metadata and payload size, not
 - Keep packet and trace sizes bounded when embedding the library in long-running tests. The trace sink is owned by the caller and can grow without limit.
 - Do not expose a simulator instance to untrusted users as a network service.
 
-See [docs/architecture.md](docs/architecture.md), [docs/scenarios.md](docs/scenarios.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
+See [docs/architecture.md](docs/architecture.md), [docs/scenarios.md](docs/scenarios.md), [docs/fuzzing.md](docs/fuzzing.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Roadmap
 
@@ -217,7 +218,8 @@ See [docs/architecture.md](docs/architecture.md), [docs/scenarios.md](docs/scena
 - [x] Machine-readable JSON simulation summary reports.
 - [ ] UDP loopback adapter for testing real packet codecs.
 - [x] Seeded property-style stress tests for deterministic impairment sequences.
-- [ ] Coverage-guided fuzzing and sanitizer CI for long impairment sequences.
+- [x] Optional coverage-guided libFuzzer harness for JSONL trace input.
+- [ ] Sustained fuzz campaigns, scenario-parser fuzzing, and sanitizer CI.
 - [ ] Benchmarks with disclosed hardware/compiler/build settings.
 
 Roadmap items are goals, not current capabilities. See GitHub Issues for implementation status.

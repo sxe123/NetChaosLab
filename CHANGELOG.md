@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Add an optional Clang/libFuzzer target and seed corpus for the bounded JSONL trace reader.
 - Publish a JSON Schema contract for summary reports and add seeded long-run accounting/reproducibility stress tests.
 - Add a versioned JSON simulation report API and CLI output with packet counters, fault-profile metadata, and latency percentiles.
 - Reduce CI noise: run Ubuntu on pull requests, run the full OS matrix on main pushes/manual dispatch, ignore documentation-only changes, and cancel superseded runs.
