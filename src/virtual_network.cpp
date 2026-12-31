@@ -142,6 +142,9 @@ bool VirtualNetwork::queue_packet(Packet packet, SimTime now,
 
     events_.push_back(Event{due, next_event_order_++, std::move(packet), now});
     std::push_heap(events_.begin(), events_.end(), LaterEvent{});
+    if (duplicate_copy) {
+        ++stats_.duplicated;
+    }
     stats_.peak_pending = std::max(stats_.peak_pending, events_.size());
 
     if (trace_sink_) {
@@ -227,10 +230,9 @@ bool VirtualNetwork::send(Packet packet, SimTime now) {
                       original_jitter, false)) {
         return true;
     }
-    if (duplicate &&
-        queue_packet(std::move(duplicate_packet), now, reorder,
-                     random_jitter(), true)) {
-        ++stats_.duplicated;
+    if (duplicate) {
+        (void)queue_packet(std::move(duplicate_packet), now, reorder,
+                           random_jitter(), true);
     }
     return true;
 }

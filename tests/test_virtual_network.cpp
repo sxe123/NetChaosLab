@@ -390,3 +390,24 @@ NC_TEST(virtual_network_queue_capacity_is_released_when_packets_are_received) {
     NC_CHECK(network.stats().queue_dropped == 0U);
     NC_CHECK(network.receive_ready(netchaos::SimTime::max()).size() == 1U);
 }
+
+NC_TEST(duplicate_trace_callback_observes_the_scheduled_copy_counter) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = netchaos::SimTime{0};
+    profile.jitter = netchaos::SimTime{0};
+    profile.reorder_delay = netchaos::SimTime{0};
+    profile.duplicate_rate = 1.0;
+    netchaos::VirtualNetwork network{profile, 413U};
+
+    bool duplicate_callback_observed_count = false;
+    network.set_trace_sink([&](const netchaos::TraceEvent& event) {
+        if (event.kind == netchaos::TraceKind::duplicated) {
+            duplicate_callback_observed_count =
+                network.stats().duplicated == 1U;
+        }
+    });
+
+    netchaos::Packet packet{1U, 1U, 2U, 1U, {}};
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+    NC_CHECK(duplicate_callback_observed_count);
+}
