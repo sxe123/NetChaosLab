@@ -323,7 +323,8 @@ void run_case(const Case& test_case, const Options& options) {
               << last.delivered << ','
               << last.bytes_delivered << ','
               << last.queue_dropped << ','
-              << last.duplicate_queue_dropped << '\n';
+              << last.duplicate_queue_dropped << ','
+              << last.peak_pending_bytes << '\n';
 }
 
 const char* compiler_name() noexcept {
