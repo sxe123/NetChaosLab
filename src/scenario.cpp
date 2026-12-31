@@ -411,7 +411,7 @@ Scenario read_scenario_json(const std::filesystem::path& path) {
     }
 
     std::string contents;
-    contents.reserve(max_scenario_json_bytes);
+    contents.reserve(!error ? static_cast<std::size_t>(size) : 4096U);
     char buffer[8192];
     for (;;) {
         const std::size_t remaining =

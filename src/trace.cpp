@@ -68,6 +68,15 @@ bool is_valid_utf8(std::string_view text) noexcept {
     return true;
 }
 
+void validate_trace_event_utf8(const std::vector<TraceEvent>& events) {
+    for (const auto& event : events) {
+        if (!is_valid_utf8(event.detail)) {
+            throw std::invalid_argument(
+                "trace detail contains invalid UTF-8");
+        }
+    }
+}
+
 struct JsonValue {
     std::string value;
     bool is_string{false};
@@ -415,12 +424,7 @@ const char* to_string(TraceKind kind) noexcept {
 }
 
 void write_jsonl(const std::vector<TraceEvent>& events, std::ostream& output) {
-    for (const auto& event : events) {
-        if (!is_valid_utf8(event.detail)) {
-            throw std::invalid_argument(
-                "trace detail contains invalid UTF-8");
-        }
-    }
+    validate_trace_event_utf8(events);
 
     for (const auto& event : events) {
         output << "{\"kind\":\"" << to_string(event.kind)
@@ -457,6 +461,7 @@ void write_jsonl(const std::vector<TraceEvent>& events, std::ostream& output) {
 
 void write_jsonl(const std::vector<TraceEvent>& events,
                  const std::filesystem::path& path) {
+    validate_trace_event_utf8(events);
     std::ofstream file(path, std::ios::binary);
     if (!file) throw std::runtime_error("cannot open trace output: " + path.string());
     write_jsonl(events, file);

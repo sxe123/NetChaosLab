@@ -219,7 +219,7 @@ See [docs/architecture.md](docs/architecture.md), [docs/scenarios.md](docs/scena
 - [x] Machine-readable JSON simulation summary reports.
 - [ ] UDP loopback adapter for testing real packet codecs.
 - [x] Seeded property-style stress tests for deterministic impairment sequences.
-- [x] Optional coverage-guided libFuzzer harness for JSONL trace input.
+- [x] Optional coverage-guided libFuzzer harnesses for JSONL trace and scenario input.
 - [ ] Sustained fuzz campaigns and sanitizer CI.
 - [x] Optional benchmark runner with compiler/platform metadata and repeatable CSV output.
 

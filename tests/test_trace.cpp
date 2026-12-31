@@ -223,3 +223,35 @@ NC_TEST(trace_writer_rejects_invalid_utf8_before_writing_any_records) {
     NC_CHECK(threw);
     NC_CHECK(output.str().empty());
 }
+
+NC_TEST(trace_path_writer_preserves_existing_file_when_utf8_is_invalid) {
+    const auto path =
+        std::filesystem::temp_directory_path() / "netchaoslab-invalid-trace-test.jsonl";
+    {
+        std::ofstream initial(path, std::ios::binary);
+        NC_CHECK(static_cast<bool>(initial));
+        initial << "preserve this content";
+        NC_CHECK(static_cast<bool>(initial));
+    }
+
+    netchaos::TraceEvent invalid;
+    invalid.kind = netchaos::TraceKind::submitted;
+    invalid.detail = std::string{"\xC0\xAF", 2};
+
+    bool threw = false;
+    try {
+        netchaos::write_jsonl({invalid}, path);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    std::ifstream input(path, std::ios::binary);
+    const std::string contents{
+        std::istreambuf_iterator<char>{input},
+        std::istreambuf_iterator<char>{}};
+    std::error_code error;
+    (void)std::filesystem::remove(path, error);
+
+    NC_CHECK(threw);
+    NC_CHECK(contents == "preserve this content");
+}

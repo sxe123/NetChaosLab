@@ -1,4 +1,4 @@
-# Trace parser fuzzing
+# Parser fuzzing
 
 NetChaosLab includes an optional libFuzzer target for the strict JSONL trace reader. It is disabled by default and does not add a dependency to normal builds.
 
@@ -16,7 +16,7 @@ cmake -S . -B build-fuzz \
   -DNETCHAOS_BUILD_CLI=OFF \
   -DNETCHAOS_BUILD_EXAMPLES=OFF \
   -DNETCHAOS_BUILD_FUZZERS=ON
-cmake --build build-fuzz --target netchaos-fuzz-trace
+cmake --build build-fuzz --target netchaos-fuzz-trace netchaos-fuzz-scenario
 ```
 
 ## Run with the checked-in seed corpus
