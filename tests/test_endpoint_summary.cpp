@@ -141,7 +141,7 @@ NC_TEST(endpoint_summary_json_is_locale_independent_and_preserves_stream_state) 
     netchaos::write_endpoint_network_summary_json(summary, output);
     const std::string json = output.str();
 
-    NC_CHECK(json.find("\\\"loss_rate\\\":0.25") != std::string::npos);
+    NC_CHECK(json.find("\"loss_rate\":0.25") != std::string::npos);
     NC_CHECK(json.find("0,25") == std::string::npos);
     NC_CHECK(json.find("0x") == std::string::npos);
     NC_CHECK(output.getloc() == custom_locale);
