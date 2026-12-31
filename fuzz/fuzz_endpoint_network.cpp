@@ -9,6 +9,8 @@
 
 namespace {
 
+using netchaos::EndpointId;
+
 constexpr std::size_t route_count = 16U;
 constexpr std::size_t max_fuzz_input_bytes = 1024U * 1024U;
 
