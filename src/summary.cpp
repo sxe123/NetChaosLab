@@ -4,6 +4,7 @@
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <ostream>
 #include <stdexcept>
 #include <vector>
@@ -70,11 +71,18 @@ SimulationSummary make_simulation_summary(
     if (stats.duplicated > accepted_packets - stats.dropped) {
         throw std::invalid_argument("duplicate count exceeds surviving original packets");
     }
+    const std::uint64_t surviving_packets =
+        accepted_packets - stats.dropped;
+    const std::uint64_t max_value =
+        std::numeric_limits<std::uint64_t>::max();
     const std::uint64_t max_deliveries =
-        accepted_packets - stats.dropped + stats.duplicated;
+        stats.duplicated > max_value - surviving_packets
+            ? max_value
+            : surviving_packets + stats.duplicated;
     if (stats.delivered > max_deliveries ||
-        deliveries.size() > stats.delivered) {
-        throw std::invalid_argument("delivery list is inconsistent with network statistics");
+        deliveries.size() != stats.delivered) {
+        throw std::invalid_argument(
+            "delivery list must contain every packet counted as delivered");
     }
 
     SimulationSummary summary;

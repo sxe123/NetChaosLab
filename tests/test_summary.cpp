@@ -133,3 +133,22 @@ NC_TEST(summary_rejects_invalid_profiles_and_inconsistent_network_counters) {
     }
     NC_CHECK(inconsistent_stats_rejected);
 }
+
+NC_TEST(summary_rejects_incomplete_delivery_samples) {
+    netchaos::NetworkStats stats;
+    stats.submitted = 2;
+    stats.delivered = 2;
+
+    netchaos::Delivery one_delivery;
+    one_delivery.sent_at = netchaos::SimTime{0};
+    one_delivery.delivered_at = netchaos::SimTime{10};
+
+    bool threw = false;
+    try {
+        (void)netchaos::make_simulation_summary(
+            1, 2, 0, netchaos::FaultProfile{}, stats, {one_delivery});
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw);
+}
