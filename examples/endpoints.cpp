@@ -9,7 +9,6 @@ int main() {
     netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 2026};
 
     netchaos::FaultProfile client_to_server;
-    client_to_server.loss_rate = 0.03;
     client_to_server.base_latency = std::chrono::milliseconds{65};
     client_to_server.jitter = std::chrono::milliseconds{20};
     client_to_server.bandwidth_bytes_per_second = 256U * 1024U;
@@ -17,7 +16,6 @@ int main() {
     client_to_server.max_pending_bytes = 4096U;
 
     netchaos::FaultProfile server_to_client;
-    server_to_client.loss_rate = 0.01;
     server_to_client.base_latency = std::chrono::milliseconds{45};
     server_to_client.jitter = std::chrono::milliseconds{8};
     server_to_client.max_pending_packets = 16U;
