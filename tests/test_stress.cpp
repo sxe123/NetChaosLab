@@ -3,9 +3,11 @@
 #include "test_framework.hpp"
 
 #include <array>
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -17,12 +19,15 @@ void check_stats_equal(const netchaos::NetworkStats& left,
     NC_CHECK(left.rejected == right.rejected);
     NC_CHECK(left.dropped == right.dropped);
     NC_CHECK(left.burst_dropped == right.burst_dropped);
+    NC_CHECK(left.queue_dropped == right.queue_dropped);
+    NC_CHECK(left.duplicate_queue_dropped == right.duplicate_queue_dropped);
     NC_CHECK(left.duplicated == right.duplicated);
     NC_CHECK(left.corrupted == right.corrupted);
     NC_CHECK(left.delivered == right.delivered);
     NC_CHECK(left.bytes_submitted == right.bytes_submitted);
     NC_CHECK(left.bytes_delivered == right.bytes_delivered);
     NC_CHECK(left.peak_pending == right.peak_pending);
+    NC_CHECK(left.peak_pending_bytes == right.peak_pending_bytes);
 }
 
 void check_trace_equal(const std::vector<netchaos::TraceEvent>& left,
@@ -73,13 +78,38 @@ NC_TEST(seeded_long_impairment_runs_preserve_accounting_and_reproduce_exactly) {
         profile.bandwidth_bytes_per_second =
             32U * 1024U + static_cast<std::uint64_t>(generator.next_u32() % 512U) * 1024U;
         profile.max_packet_bytes = 128U;
+        profile.max_pending_packets =
+            static_cast<std::size_t>(generator.next_u32() % 96U);
+        profile.max_pending_bytes =
+            static_cast<std::size_t>(generator.next_u32() % 4097U);
 
         netchaos::VirtualNetwork first{profile, seed};
         netchaos::VirtualNetwork second{profile, seed};
         std::vector<netchaos::TraceEvent> first_trace;
         std::vector<netchaos::TraceEvent> second_trace;
-        first.set_trace_sink([&first_trace](const auto& event) {
+        std::size_t first_trace_pending_bytes = 0U;
+        std::size_t first_trace_peak_bytes = 0U;
+        bool first_trace_bytes_valid = true;
+        first.set_trace_sink([&](const auto& event) {
             first_trace.push_back(event);
+            if (event.kind == netchaos::TraceKind::queued ||
+                event.kind == netchaos::TraceKind::duplicated) {
+                if (event.payload_size >
+                    std::numeric_limits<std::size_t>::max() -
+                        first_trace_pending_bytes) {
+                    first_trace_bytes_valid = false;
+                } else {
+                    first_trace_pending_bytes += event.payload_size;
+                }
+                first_trace_peak_bytes =
+                    std::max(first_trace_peak_bytes, first_trace_pending_bytes);
+            } else if (event.kind == netchaos::TraceKind::delivered) {
+                if (event.payload_size > first_trace_pending_bytes) {
+                    first_trace_bytes_valid = false;
+                } else {
+                    first_trace_pending_bytes -= event.payload_size;
+                }
+            }
         });
         second.set_trace_sink([&second_trace](const auto& event) {
             second_trace.push_back(event);
@@ -121,11 +151,18 @@ NC_TEST(seeded_long_impairment_runs_preserve_accounting_and_reproduce_exactly) {
         NC_CHECK(stats.rejected <= stats.submitted);
         NC_CHECK(stats.dropped <= accepted);
         NC_CHECK(stats.burst_dropped <= stats.dropped);
+        NC_CHECK(stats.queue_dropped >= stats.duplicate_queue_dropped);
+        NC_CHECK(stats.queue_dropped - stats.duplicate_queue_dropped <= stats.dropped);
         NC_CHECK(stats.duplicated <= accepted - stats.dropped);
         NC_CHECK(stats.delivered == accepted - stats.dropped + stats.duplicated);
         NC_CHECK(stats.bytes_submitted == offered_bytes);
         NC_CHECK(first.pending() == 0U);
         NC_CHECK(second.pending() == 0U);
+        NC_CHECK(first.pending_bytes() == 0U);
+        NC_CHECK(second.pending_bytes() == 0U);
+        NC_CHECK(first_trace_bytes_valid);
+        NC_CHECK(first_trace_pending_bytes == first.pending_bytes());
+        NC_CHECK(first_trace_peak_bytes == stats.peak_pending_bytes);
 
         std::array<std::uint64_t, 7> trace_counts{};
         for (const auto& event : first_trace) {
@@ -137,7 +174,7 @@ NC_TEST(seeded_long_impairment_runs_preserve_accounting_and_reproduce_exactly) {
         NC_CHECK(trace_counts[static_cast<std::size_t>(netchaos::TraceKind::rejected)] ==
                  stats.rejected);
         NC_CHECK(trace_counts[static_cast<std::size_t>(netchaos::TraceKind::dropped)] ==
-                 stats.dropped);
+                 stats.dropped + stats.duplicate_queue_dropped);
         NC_CHECK(trace_counts[static_cast<std::size_t>(netchaos::TraceKind::queued)] ==
                  accepted - stats.dropped);
         NC_CHECK(trace_counts[static_cast<std::size_t>(netchaos::TraceKind::duplicated)] ==

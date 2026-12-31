@@ -54,6 +54,7 @@ NC_TEST(scenario_json_keeps_defaults_for_omitted_fields) {
     NC_CHECK(scenario.profile.loss_burst_enter_rate == 0.0);
     NC_CHECK(scenario.profile.loss_burst_exit_rate == 0.1);
     NC_CHECK(scenario.profile.loss_burst_rate == 1.0);
+    NC_CHECK(scenario.profile.max_pending_packets == 0U);
     NC_CHECK(scenario.profile.base_latency.count() == 40000000);
 }
 
@@ -236,4 +237,41 @@ NC_TEST(scenario_json_rejects_invalid_burst_loss_probabilities) {
         }
         NC_CHECK(threw);
     }
+}
+
+NC_TEST(scenario_json_parses_max_pending_packets_queue_limit) {
+    const auto scenario = netchaos::parse_scenario_json(
+        R"({"max_pending_packets": 2048})");
+    NC_CHECK(scenario.profile.max_pending_packets == 2048U);
+}
+
+NC_TEST(scenario_json_rejects_max_pending_packets_outside_size_t) {
+    bool threw = false;
+    try {
+        (void)netchaos::parse_scenario_json(
+            R"({"max_pending_packets": 18446744073709551615})");
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw == (sizeof(std::size_t) < sizeof(std::uint64_t)));
+}
+
+NC_TEST(scenario_json_parses_and_defaults_max_pending_bytes) {
+    const auto defaults = netchaos::parse_scenario_json(R"({"seed":9})");
+    NC_CHECK(defaults.profile.max_pending_bytes == 0U);
+
+    const auto configured = netchaos::parse_scenario_json(
+        R"({"max_pending_bytes": 16384})");
+    NC_CHECK(configured.profile.max_pending_bytes == 16384U);
+}
+
+NC_TEST(scenario_json_rejects_max_pending_bytes_outside_size_t) {
+    bool threw = false;
+    try {
+        (void)netchaos::parse_scenario_json(
+            R"({"max_pending_bytes": 18446744073709551615})");
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw == (sizeof(std::size_t) < sizeof(std::uint64_t)));
 }

@@ -66,3 +66,19 @@ if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${second_source}" STREQUAL "1
     message(FATAL_ERROR "Second endpoint route should be 100 -> 1: ${json_error}")
 endif()
 
+
+if(NOT stdout MATCHES "1 -> 100: 1 packets, 1 bytes pending")
+    message(FATAL_ERROR "Endpoint example did not show a live per-route queue snapshot")
+endif()
+
+string(JSON first_route_capacity ERROR_VARIABLE json_error
+    GET "${report_json}" routes 0 fault_profile max_pending_bytes)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${first_route_capacity}" STREQUAL "4096")
+    message(FATAL_ERROR "Endpoint route report is missing its byte queue capacity")
+endif()
+
+string(JSON first_route_peak_bytes ERROR_VARIABLE json_error
+    GET "${report_json}" routes 0 packets peak_pending_bytes)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${first_route_peak_bytes}" STREQUAL "1")
+    message(FATAL_ERROR "Endpoint route report has an unexpected peak pending byte count")
+endif()

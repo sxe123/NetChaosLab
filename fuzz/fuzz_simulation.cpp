@@ -1,8 +1,10 @@
 #include "netchaos/virtual_network.hpp"
 
 #include <array>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <cstdlib>
 #include <utility>
 #include <vector>
@@ -84,12 +86,36 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
         static_cast<std::uint64_t>(input.next_u32()) * 1024U;
     profile.max_packet_bytes =
         1U + static_cast<std::size_t>(input.next());
+    profile.max_pending_packets =
+        static_cast<std::size_t>(input.next_u32() % 33U);
+    profile.max_pending_bytes =
+        static_cast<std::size_t>(input.next_u32() % 65537U);
 
     netchaos::VirtualNetwork network{profile, seed};
     std::vector<netchaos::TraceEvent> trace;
     trace.reserve(static_cast<std::size_t>(packet_count) * 8U);
-    network.set_trace_sink([&trace](const netchaos::TraceEvent& event) {
+    std::size_t trace_pending_bytes = 0U;
+    std::size_t trace_peak_pending_bytes = 0U;
+    bool trace_bytes_valid = true;
+    network.set_trace_sink([&](const netchaos::TraceEvent& event) {
         trace.push_back(event);
+        if (event.kind == netchaos::TraceKind::queued ||
+            event.kind == netchaos::TraceKind::duplicated) {
+            if (event.payload_size >
+                std::numeric_limits<std::size_t>::max() - trace_pending_bytes) {
+                trace_bytes_valid = false;
+            } else {
+                trace_pending_bytes += event.payload_size;
+            }
+            trace_peak_pending_bytes =
+                std::max(trace_peak_pending_bytes, trace_pending_bytes);
+        } else if (event.kind == netchaos::TraceKind::delivered) {
+            if (event.payload_size > trace_pending_bytes) {
+                trace_bytes_valid = false;
+            } else {
+                trace_pending_bytes -= event.payload_size;
+            }
+        }
     });
 
     std::uint64_t offered_bytes = 0U;
@@ -121,11 +147,20 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
     const std::uint64_t accepted = stats.submitted - stats.rejected;
     require(stats.dropped <= accepted);
     require(stats.burst_dropped <= stats.dropped);
+    require(stats.queue_dropped >= stats.duplicate_queue_dropped);
+    require(stats.queue_dropped - stats.duplicate_queue_dropped <= stats.dropped);
     require(stats.duplicated <= accepted - stats.dropped);
     require(stats.delivered ==
             accepted - stats.dropped + stats.duplicated);
     require(deliveries.size() == stats.delivered);
     require(network.pending() == 0U);
+    require(network.pending_bytes() == 0U);
+    require(trace_bytes_valid);
+    require(trace_pending_bytes == network.pending_bytes());
+    require(trace_peak_pending_bytes == stats.peak_pending_bytes);
+    if (profile.max_pending_bytes != 0U) {
+        require(stats.peak_pending_bytes <= profile.max_pending_bytes);
+    }
     require(stats.bytes_submitted == offered_bytes);
 
     std::array<std::uint64_t, 7> trace_counts{};
@@ -140,7 +175,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
     require(trace_counts[static_cast<std::size_t>(
                 netchaos::TraceKind::rejected)] == stats.rejected);
     require(trace_counts[static_cast<std::size_t>(
-                netchaos::TraceKind::dropped)] == stats.dropped);
+                netchaos::TraceKind::dropped)] ==
+            stats.dropped + stats.duplicate_queue_dropped);
     require(trace_counts[static_cast<std::size_t>(
                 netchaos::TraceKind::queued)] == accepted - stats.dropped);
     require(trace_counts[static_cast<std::size_t>(

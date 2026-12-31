@@ -1,8 +1,10 @@
 #include "netchaos/endpoint_summary.hpp"
 
 #include <array>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <cstdlib>
 #include <sstream>
 #include <string>
@@ -70,12 +72,15 @@ void require_stats_equal(const netchaos::NetworkStats& left,
     require(left.rejected == right.rejected);
     require(left.dropped == right.dropped);
     require(left.burst_dropped == right.burst_dropped);
+    require(left.queue_dropped == right.queue_dropped);
+    require(left.duplicate_queue_dropped == right.duplicate_queue_dropped);
     require(left.duplicated == right.duplicated);
     require(left.corrupted == right.corrupted);
     require(left.delivered == right.delivered);
     require(left.bytes_submitted == right.bytes_submitted);
     require(left.bytes_delivered == right.bytes_delivered);
     require(left.peak_pending == right.peak_pending);
+    require(left.peak_pending_bytes == right.peak_pending_bytes);
 }
 
 } // namespace
@@ -116,6 +121,10 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
             static_cast<std::uint64_t>(input.next_u32()) * 1024U;
         profile.max_packet_bytes =
             1U + static_cast<std::size_t>(input.next());
+        profile.max_pending_packets =
+            static_cast<std::size_t>(input.next() % 9U);
+        profile.max_pending_bytes =
+            static_cast<std::size_t>(input.next_u32() % 32769U);
     }
 
     std::vector<InputRecord> records;
@@ -162,8 +171,29 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
     std::vector<netchaos::TraceEvent> grouped_trace;
     forward_trace.reserve(packet_count * 8U);
     grouped_trace.reserve(packet_count * 8U);
-    forward.set_trace_sink([&forward_trace](const netchaos::TraceEvent& event) {
+    std::size_t forward_trace_pending_bytes = 0U;
+    std::size_t forward_trace_peak_bytes = 0U;
+    bool forward_trace_bytes_valid = true;
+    forward.set_trace_sink([&](const netchaos::TraceEvent& event) {
         forward_trace.push_back(event);
+        if (event.kind == netchaos::TraceKind::queued ||
+            event.kind == netchaos::TraceKind::duplicated) {
+            if (event.payload_size >
+                std::numeric_limits<std::size_t>::max() -
+                    forward_trace_pending_bytes) {
+                forward_trace_bytes_valid = false;
+            } else {
+                forward_trace_pending_bytes += event.payload_size;
+            }
+            forward_trace_peak_bytes =
+                std::max(forward_trace_peak_bytes, forward_trace_pending_bytes);
+        } else if (event.kind == netchaos::TraceKind::delivered) {
+            if (event.payload_size > forward_trace_pending_bytes) {
+                forward_trace_bytes_valid = false;
+            } else {
+                forward_trace_pending_bytes -= event.payload_size;
+            }
+        }
     });
     grouped.set_trace_sink([&grouped_trace](const netchaos::TraceEvent& event) {
         grouped_trace.push_back(event);
@@ -195,6 +225,11 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
     require_stats_equal(forward_stats, grouped_stats);
     require(forward.pending() == 0U);
     require(grouped.pending() == 0U);
+    require(forward.pending_bytes() == 0U);
+    require(grouped.pending_bytes() == 0U);
+    require(forward_trace_bytes_valid);
+    require(forward_trace_pending_bytes == forward.pending_bytes());
+    require(forward_trace_peak_bytes == forward_stats.peak_pending_bytes);
     require(forward_stats.submitted == packet_count);
     require(forward_stats.bytes_submitted == offered_bytes);
 
@@ -202,6 +237,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
         forward_stats.submitted - forward_stats.rejected;
     require(forward_stats.dropped <= accepted);
     require(forward_stats.burst_dropped <= forward_stats.dropped);
+    require(forward_stats.queue_dropped >= forward_stats.duplicate_queue_dropped);
+    require(forward_stats.queue_dropped - forward_stats.duplicate_queue_dropped <=
+            forward_stats.dropped);
     require(forward_stats.duplicated <= accepted - forward_stats.dropped);
     require(forward_stats.delivered ==
             accepted - forward_stats.dropped + forward_stats.duplicated);
@@ -227,7 +265,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
     require(forward_trace_counts[static_cast<std::size_t>(
                 netchaos::TraceKind::rejected)] == forward_stats.rejected);
     require(forward_trace_counts[static_cast<std::size_t>(
-                netchaos::TraceKind::dropped)] == forward_stats.dropped);
+                netchaos::TraceKind::dropped)] ==
+            forward_stats.dropped + forward_stats.duplicate_queue_dropped);
     require(forward_trace_counts[static_cast<std::size_t>(
                 netchaos::TraceKind::queued)] ==
             accepted - forward_stats.dropped);

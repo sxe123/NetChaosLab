@@ -72,6 +72,7 @@ bool EndpointNetwork::send(Packet packet, SimTime now) {
         get_or_create_link(packet.source, packet.destination);
     const bool accepted = link.send(std::move(packet), now);
     peak_pending_ = std::max(peak_pending_, pending());
+    peak_pending_bytes_ = std::max(peak_pending_bytes_, pending_bytes());
     return accepted;
 }
 
@@ -162,6 +163,8 @@ NetworkStats EndpointNetwork::stats() const noexcept {
         add_saturated(total.rejected, current.rejected);
         add_saturated(total.dropped, current.dropped);
         add_saturated(total.burst_dropped, current.burst_dropped);
+        add_saturated(total.queue_dropped, current.queue_dropped);
+        add_saturated(total.duplicate_queue_dropped, current.duplicate_queue_dropped);
         add_saturated(total.duplicated, current.duplicated);
         add_saturated(total.corrupted, current.corrupted);
         add_saturated(total.delivered, current.delivered);
@@ -170,6 +173,7 @@ NetworkStats EndpointNetwork::stats() const noexcept {
     }
 
     total.peak_pending = peak_pending_;
+    total.peak_pending_bytes = peak_pending_bytes_;
     return total;
 }
 
@@ -177,6 +181,14 @@ std::size_t EndpointNetwork::pending() const noexcept {
     std::size_t total = 0;
     for (const auto& entry : links_) {
         add_saturated(total, entry.second->pending());
+    }
+    return total;
+}
+
+std::size_t EndpointNetwork::pending_bytes() const noexcept {
+    std::size_t total = 0;
+    for (const auto& entry : links_) {
+        add_saturated(total, entry.second->pending_bytes());
     }
     return total;
 }
@@ -190,7 +202,9 @@ std::vector<EndpointLinkSnapshot> EndpointNetwork::link_snapshots() const {
             entry.first.first,
             entry.first.second,
             entry.second->profile(),
-            entry.second->stats()
+            entry.second->stats(),
+            entry.second->pending(),
+            entry.second->pending_bytes()
         });
     }
     return snapshots;
@@ -205,6 +219,7 @@ void EndpointNetwork::reset(FaultProfile default_profile,
     default_profile_ = default_profile;
     seed_ = seed;
     peak_pending_ = 0;
+    peak_pending_bytes_ = 0;
 }
 
 std::uint64_t EndpointNetwork::link_seed(

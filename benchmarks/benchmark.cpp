@@ -27,6 +27,9 @@ struct Measurement {
     std::int64_t elapsed_ns{};
     std::uint64_t delivered{};
     std::uint64_t bytes_delivered{};
+    std::uint64_t queue_dropped{};
+    std::uint64_t duplicate_queue_dropped{};
+    std::uint64_t peak_pending_bytes{};
 };
 
 struct Case {
@@ -131,16 +134,26 @@ Measurement measure(const Case& test_case, const Options& options,
     const std::uint64_t accepted = stats.submitted - stats.rejected;
     if (stats.submitted != options.packets ||
         stats.dropped > accepted ||
+        stats.queue_dropped < stats.duplicate_queue_dropped ||
+        stats.queue_dropped - stats.duplicate_queue_dropped > stats.dropped ||
         stats.delivered != accepted - stats.dropped + stats.duplicated ||
         stats.delivered != deliveries.size() ||
-        network.pending() != 0U) {
+        network.pending() != 0U ||
+        network.pending_bytes() != 0U ||
+        (profile.max_pending_packets != 0U &&
+         stats.peak_pending > profile.max_pending_packets) ||
+        (profile.max_pending_bytes != 0U &&
+         stats.peak_pending_bytes > profile.max_pending_bytes)) {
         throw std::logic_error("benchmark run violated packet accounting invariants");
     }
 
     return Measurement{
         elapsed,
         stats.delivered,
-        stats.bytes_delivered
+        stats.bytes_delivered,
+        stats.queue_dropped,
+        stats.duplicate_queue_dropped,
+        stats.peak_pending_bytes
     };
 }
 
@@ -213,8 +226,14 @@ Measurement measure_endpoint_grid(const Options& options,
         stats.dropped != 0U || stats.duplicated != 0U ||
         stats.delivered != options.packets ||
         deliveries.size() != options.packets || network.pending() != 0U ||
+        network.pending_bytes() != 0U ||
         stats.bytes_submitted != expected_bytes ||
-        stats.bytes_delivered != expected_bytes) {
+        stats.bytes_delivered != expected_bytes || stats.queue_dropped != 0U ||
+        stats.duplicate_queue_dropped != 0U ||
+        (profile.max_pending_packets != 0U &&
+         stats.peak_pending > profile.max_pending_packets) ||
+        (profile.max_pending_bytes != 0U &&
+         stats.peak_pending_bytes > profile.max_pending_bytes)) {
         throw std::logic_error(
             "endpoint benchmark violated packet accounting invariants");
     }
@@ -229,7 +248,10 @@ Measurement measure_endpoint_grid(const Options& options,
     return Measurement{
         elapsed,
         stats.delivered,
-        stats.bytes_delivered
+        stats.bytes_delivered,
+        stats.queue_dropped,
+        stats.duplicate_queue_dropped,
+        stats.peak_pending_bytes
     };
 }
 
@@ -269,7 +291,10 @@ void run_endpoint_case(const Options& options) {
               << packets_per_second << ','
               << mib_per_second << ','
               << last.delivered << ','
-              << last.bytes_delivered << '\n';
+              << last.bytes_delivered << ','
+              << last.queue_dropped << ','
+              << last.duplicate_queue_dropped << ','
+              << last.peak_pending_bytes << '\n';
 }
 
 void run_case(const Case& test_case, const Options& options) {
@@ -308,7 +333,10 @@ void run_case(const Case& test_case, const Options& options) {
               << packets_per_second << ','
               << mib_per_second << ','
               << last.delivered << ','
-              << last.bytes_delivered << '\n';
+              << last.bytes_delivered << ','
+              << last.queue_dropped << ','
+              << last.duplicate_queue_dropped << ','
+              << last.peak_pending_bytes << '\n';
 }
 
 const char* compiler_name() noexcept {
@@ -357,6 +385,19 @@ int main(int argc, char** argv) {
     unstable_wifi.jitter = std::chrono::milliseconds{18};
     unstable_wifi.reorder_delay = std::chrono::milliseconds{110};
 
+    netchaos::FaultProfile queue_limited;
+    queue_limited.base_latency = std::chrono::milliseconds{100};
+    queue_limited.jitter = netchaos::SimTime{0};
+    queue_limited.reorder_delay = netchaos::SimTime{0};
+    queue_limited.max_pending_packets = 1024U;
+
+    netchaos::FaultProfile byte_queue_limited;
+    byte_queue_limited.base_latency = std::chrono::milliseconds{100};
+    byte_queue_limited.jitter = netchaos::SimTime{0};
+    byte_queue_limited.reorder_delay = netchaos::SimTime{0};
+    byte_queue_limited.max_pending_bytes = std::min<std::size_t>(
+        128U * 1024U, options.payload_bytes * 1024U);
+
     netchaos::FaultProfile bandwidth_limited;
     bandwidth_limited.base_latency = netchaos::SimTime{0};
     bandwidth_limited.jitter = netchaos::SimTime{0};
@@ -366,7 +407,9 @@ int main(int argc, char** argv) {
     const std::vector<Case> cases{
         {"baseline", baseline},
         {"unstable_wifi", unstable_wifi},
-        {"bandwidth_limited_64KiBps", bandwidth_limited}
+        {"bandwidth_limited_64KiBps", bandwidth_limited},
+        {"drop_tail_queue_1024_packets", queue_limited},
+        {"drop_tail_queue_1K_packets_bytes", byte_queue_limited}
     };
 
     std::cerr << "# compiler: " << compiler_name() << '\n'
@@ -383,7 +426,7 @@ int main(int argc, char** argv) {
 
     std::cout << "case,packets,payload_bytes,repetitions,min_ms,median_ms,"
                  "submitted_packets_per_second,offered_MiB_per_second,"
-                 "delivered_packets,delivered_bytes\n";
+                 "delivered_packets,delivered_bytes,queue_dropped,duplicate_queue_dropped,peak_pending_bytes\n";
 
     try {
         for (const auto& test_case : cases) {

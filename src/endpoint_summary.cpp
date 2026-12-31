@@ -63,6 +63,11 @@ std::uint64_t expected_deliveries(const NetworkStats& stats) {
         throw std::invalid_argument(
             "burst-dropped count exceeds total dropped packets");
     }
+    if (stats.queue_dropped < stats.duplicate_queue_dropped ||
+        stats.queue_dropped - stats.duplicate_queue_dropped > stats.dropped) {
+        throw std::invalid_argument(
+            "queue-drop counters are inconsistent");
+    }
     const std::uint64_t surviving = accepted - stats.dropped;
     if (stats.duplicated > surviving) {
         throw std::invalid_argument(
@@ -147,6 +152,9 @@ void add_route_stats(NetworkStats& total,
     total.rejected = add_saturated(total.rejected, route.rejected);
     total.dropped = add_saturated(total.dropped, route.dropped);
     total.burst_dropped = add_saturated(total.burst_dropped, route.burst_dropped);
+    total.queue_dropped = add_saturated(total.queue_dropped, route.queue_dropped);
+    total.duplicate_queue_dropped = add_saturated(
+        total.duplicate_queue_dropped, route.duplicate_queue_dropped);
     total.duplicated = add_saturated(total.duplicated, route.duplicated);
     total.corrupted = add_saturated(total.corrupted, route.corrupted);
     total.delivered = add_saturated(total.delivered, route.delivered);
@@ -162,6 +170,8 @@ bool same_aggregate_counters(const NetworkStats& left,
            left.rejected == right.rejected &&
            left.dropped == right.dropped &&
            left.burst_dropped == right.burst_dropped &&
+           left.queue_dropped == right.queue_dropped &&
+           left.duplicate_queue_dropped == right.duplicate_queue_dropped &&
            left.duplicated == right.duplicated &&
            left.corrupted == right.corrupted &&
            left.delivered == right.delivered &&
@@ -179,6 +189,14 @@ void validate_route_summary(const EndpointRouteSummary& route) {
             ? 0.0
             : static_cast<double>(route.stats.dropped) /
                   static_cast<double>(accepted);
+
+    if ((route.profile.max_pending_packets != 0U &&
+         route.stats.peak_pending > route.profile.max_pending_packets) ||
+        (route.profile.max_pending_bytes != 0U &&
+         route.stats.peak_pending_bytes > route.profile.max_pending_bytes)) {
+        throw std::invalid_argument(
+            "endpoint route peak queue usage exceeds its configured capacity");
+    }
 
     if (route.stats.delivered != expected ||
         route.accepted_packets != accepted ||
@@ -231,7 +249,8 @@ void validate_endpoint_summary(const EndpointNetworkSummary& summary) {
         }
         first_route = false;
         previous = key;
-        if (route.stats.peak_pending > summary.stats.peak_pending) {
+        if (route.stats.peak_pending > summary.stats.peak_pending ||
+            route.stats.peak_pending_bytes > summary.stats.peak_pending_bytes) {
             throw std::invalid_argument(
                 "route peak pending count exceeds network peak pending count");
         }
@@ -259,7 +278,9 @@ void write_profile_json(std::ostream& output,
            << "\"reorder_delay_ns\":" << profile.reorder_delay.count() << ","
            << "\"bandwidth_bytes_per_second\":"
            << profile.bandwidth_bytes_per_second << ","
-           << "\"max_packet_bytes\":" << profile.max_packet_bytes
+           << "\"max_packet_bytes\":" << profile.max_packet_bytes << ","
+           << "\"max_pending_packets\":" << profile.max_pending_packets << ","
+           << "\"max_pending_bytes\":" << profile.max_pending_bytes
            << "}";
 }
 
@@ -273,13 +294,16 @@ void write_packet_stats_json(std::ostream& output,
            << "\"rejected\":" << stats.rejected << ","
            << "\"dropped\":" << stats.dropped << ","
            << "\"burst_dropped\":" << stats.burst_dropped << ","
+           << "\"queue_dropped\":" << stats.queue_dropped << ","
+           << "\"duplicate_queue_dropped\":" << stats.duplicate_queue_dropped << ","
            << "\"delivered\":" << stats.delivered << ","
            << "\"duplicate_copies_scheduled\":" << stats.duplicated << ","
            << "\"corrupted\":" << stats.corrupted << ","
            << "\"loss_rate\":" << loss_rate << ","
            << "\"bytes_submitted\":" << stats.bytes_submitted << ","
            << "\"bytes_delivered\":" << stats.bytes_delivered << ","
-           << "\"peak_pending\":" << stats.peak_pending
+           << "\"peak_pending\":" << stats.peak_pending << ","
+           << "\"peak_pending_bytes\":" << stats.peak_pending_bytes
            << "}";
 }
 

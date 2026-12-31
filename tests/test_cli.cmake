@@ -146,3 +146,85 @@ file(SHA256 "${scenario}" scenario_hash_after_summary)
 if(NOT "${scenario_hash_before}" STREQUAL "${scenario_hash_after_summary}")
     message(FATAL_ERROR "summary output overwrote its input scenario")
 endif()
+
+# A finite drop-tail queue bounds pending packets and reports overflow separately.
+set(queue_report "${NETCHAOS_TEST_DIR}/queue-limited.json")
+run_cli("0"
+    --packets 3
+    --seed 21
+    --max-pending-packets 1
+    --summary-json "${queue_report}"
+)
+file(READ "${queue_report}" queue_json)
+string(JSON queue_limit ERROR_VARIABLE json_error
+    GET "${queue_json}" simulation fault_profile max_pending_packets)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${queue_limit}" STREQUAL "1")
+    message(FATAL_ERROR "CLI queue limit was not included in the report: ${json_error}")
+endif()
+string(JSON queued_drops ERROR_VARIABLE json_error
+    GET "${queue_json}" packets queue_dropped)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${queued_drops}" STREQUAL "2")
+    message(FATAL_ERROR "finite queue should drop two packets: ${json_error}")
+endif()
+string(JSON delivered_queue_packets ERROR_VARIABLE json_error
+    GET "${queue_json}" packets delivered)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR
+   NOT "${delivered_queue_packets}" STREQUAL "1")
+    message(FATAL_ERROR "finite queue should deliver the one admitted packet")
+endif()
+
+# A rejected duplicate copy is not counted as original packet loss.
+set(duplicate_queue_report "${NETCHAOS_TEST_DIR}/duplicate-queue-limited.json")
+run_cli("0"
+    --packets 1
+    --seed 22
+    --duplicate 1
+    --max-pending-packets 1
+    --summary-json "${duplicate_queue_report}"
+)
+file(READ "${duplicate_queue_report}" duplicate_queue_json)
+string(JSON original_drops ERROR_VARIABLE json_error
+    GET "${duplicate_queue_json}" packets dropped)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${original_drops}" STREQUAL "0")
+    message(FATAL_ERROR "duplicate-copy overflow must not count as original packet loss")
+endif()
+string(JSON scheduled_duplicates ERROR_VARIABLE json_error
+    GET "${duplicate_queue_json}" packets duplicate_copies_scheduled)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${scheduled_duplicates}" STREQUAL "0")
+    message(FATAL_ERROR "a rejected duplicate copy must not count as scheduled")
+endif()
+string(JSON duplicate_overflow ERROR_VARIABLE json_error
+    GET "${duplicate_queue_json}" packets duplicate_queue_dropped)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${duplicate_overflow}" STREQUAL "1")
+    message(FATAL_ERROR "duplicate queue overflow counter should be one")
+endif()
+string(JSON original_delivery_count ERROR_VARIABLE json_error
+    GET "${duplicate_queue_json}" packets delivered)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${original_delivery_count}" STREQUAL "1")
+    message(FATAL_ERROR "the original packet must remain queued and be delivered")
+endif()
+
+# Byte capacity independently bounds the sum of queued payload lengths.
+set(byte_queue_report "\${NETCHAOS_TEST_DIR}/byte-queue-limited.json")
+run_cli("0"
+    --packets 3
+    --payload-bytes 2
+    --max-pending-bytes 4
+    --summary-json "\${byte_queue_report}"
+)
+file(READ "\${byte_queue_report}" byte_queue_json)
+string(JSON byte_capacity ERROR_VARIABLE json_error
+    GET "\${byte_queue_json}" simulation fault_profile max_pending_bytes)
+if(NOT "\${json_error}" STREQUAL "NOTFOUND" OR NOT "\${byte_capacity}" STREQUAL "4")
+    message(FATAL_ERROR "CLI byte queue capacity was not included in summary")
+endif()
+string(JSON byte_queue_drops ERROR_VARIABLE json_error
+    GET "\${byte_queue_json}" packets queue_dropped)
+if(NOT "\${json_error}" STREQUAL "NOTFOUND" OR NOT "\${byte_queue_drops}" STREQUAL "1")
+    message(FATAL_ERROR "byte capacity should drop one two-byte payload")
+endif()
+string(JSON peak_queued_bytes ERROR_VARIABLE json_error
+    GET "\${byte_queue_json}" packets peak_pending_bytes)
+if(NOT "\${json_error}" STREQUAL "NOTFOUND" OR NOT "\${peak_queued_bytes}" STREQUAL "4")
+    message(FATAL_ERROR "peak pending bytes should equal four")
+endif()

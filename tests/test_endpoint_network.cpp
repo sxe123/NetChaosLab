@@ -139,6 +139,8 @@ NC_TEST(endpoint_network_resets_links_and_counters) {
     network.reset(next_default, 2);
 
     NC_CHECK(network.pending() == 0);
+    NC_CHECK(network.pending_bytes() == 0U);
+    NC_CHECK(network.stats().peak_pending_bytes == 0U);
     NC_CHECK(network.stats().submitted == 0);
     NC_CHECK(network.link_stats(1, 2) == nullptr);
 
@@ -221,8 +223,19 @@ NC_TEST(endpoint_network_returns_detached_route_snapshots_in_sorted_order) {
     netchaos::Packet fast_packet{2, 1, 8, 1, {std::byte{0x22}}};
     NC_CHECK(network.send(std::move(slow_packet), netchaos::SimTime{0}));
     NC_CHECK(network.send(std::move(fast_packet), netchaos::SimTime{0}));
+
+    const auto pending_snapshots = network.link_snapshots();
+    NC_CHECK(pending_snapshots.size() == 2U);
+    NC_CHECK(pending_snapshots[0].pending_packets == 1U);
+    NC_CHECK(pending_snapshots[0].pending_bytes == 1U);
+    NC_CHECK(pending_snapshots[1].pending_packets == 1U);
+    NC_CHECK(pending_snapshots[1].pending_bytes == 1U);
+
     (void)network.receive_ready(netchaos::SimTime::max());
 
+    // The previously returned pending snapshots remain unchanged.
+    NC_CHECK(pending_snapshots[0].pending_packets == 1U);
+    NC_CHECK(pending_snapshots[0].pending_bytes == 1U);
     const auto snapshots = network.link_snapshots();
     NC_CHECK(snapshots.size() == 2U);
     NC_CHECK(snapshots[0].source == 1U);
@@ -230,11 +243,15 @@ NC_TEST(endpoint_network_returns_detached_route_snapshots_in_sorted_order) {
     NC_CHECK(snapshots[0].profile.base_latency == std::chrono::milliseconds{3});
     NC_CHECK(snapshots[0].stats.submitted == 1U);
     NC_CHECK(snapshots[0].stats.delivered == 1U);
+    NC_CHECK(snapshots[0].pending_packets == 0U);
+    NC_CHECK(snapshots[0].pending_bytes == 0U);
     NC_CHECK(snapshots[1].source == 9U);
     NC_CHECK(snapshots[1].destination == 2U);
     NC_CHECK(snapshots[1].profile.base_latency == std::chrono::milliseconds{20});
     NC_CHECK(snapshots[1].stats.submitted == 1U);
     NC_CHECK(snapshots[1].stats.delivered == 1U);
+    NC_CHECK(snapshots[1].pending_packets == 0U);
+    NC_CHECK(snapshots[1].pending_bytes == 0U);
 
     network.reset(netchaos::FaultProfile{}, 18);
     NC_CHECK(network.link_snapshots().empty());
@@ -289,4 +306,76 @@ NC_TEST(endpoint_network_k_way_merge_preserves_route_order_for_large_equal_time_
         }
     }
     NC_CHECK(network.pending() == 0U);
+}
+
+NC_TEST(endpoint_network_enforces_queue_capacity_independently_per_route) {
+    netchaos::FaultProfile defaults;
+    defaults.base_latency = netchaos::SimTime{0};
+    defaults.jitter = netchaos::SimTime{0};
+    defaults.reorder_delay = netchaos::SimTime{0};
+    netchaos::EndpointNetwork network{defaults, 901U};
+
+    netchaos::FaultProfile bounded = defaults;
+    bounded.max_pending_packets = 1U;
+    network.set_link_profile(1U, 2U, bounded);
+    network.set_link_profile(3U, 4U, bounded);
+
+    for (std::uint64_t id = 1U; id <= 2U; ++id) {
+        netchaos::Packet first{id, 1U, 2U,
+                               static_cast<std::uint32_t>(id), {}};
+        netchaos::Packet second{id + 10U, 3U, 4U,
+                                static_cast<std::uint32_t>(id), {}};
+        NC_CHECK(network.send(std::move(first), netchaos::SimTime{0}));
+        NC_CHECK(network.send(std::move(second), netchaos::SimTime{0}));
+    }
+
+    NC_CHECK(network.pending() == 2U);
+    NC_CHECK(network.stats().dropped == 2U);
+    NC_CHECK(network.stats().queue_dropped == 2U);
+    const auto first = network.link_stats(1U, 2U);
+    const auto second = network.link_stats(3U, 4U);
+    NC_CHECK(first != nullptr && first->queue_dropped == 1U);
+    NC_CHECK(second != nullptr && second->queue_dropped == 1U);
+
+    const auto deliveries = network.receive_ready(netchaos::SimTime::max());
+    NC_CHECK(deliveries.size() == 2U);
+}
+
+NC_TEST(endpoint_network_enforces_pending_byte_capacity_independently_per_route) {
+    netchaos::FaultProfile defaults;
+    defaults.base_latency = netchaos::SimTime{0};
+    defaults.jitter = netchaos::SimTime{0};
+    defaults.reorder_delay = netchaos::SimTime{0};
+    netchaos::EndpointNetwork network{defaults, 902U};
+
+    netchaos::FaultProfile bounded = defaults;
+    bounded.max_pending_bytes = 3U;
+    network.set_link_profile(1U, 2U, bounded);
+    network.set_link_profile(3U, 4U, bounded);
+
+    netchaos::Packet first{
+        1U, 1U, 2U, 1U,
+        {std::byte{1}, std::byte{2}, std::byte{3}}
+    };
+    netchaos::Packet second{
+        2U, 3U, 4U, 1U,
+        {std::byte{4}, std::byte{5}, std::byte{6}}
+    };
+    NC_CHECK(network.send(std::move(first), netchaos::SimTime{0}));
+    NC_CHECK(network.send(std::move(second), netchaos::SimTime{0}));
+    NC_CHECK(network.pending_bytes() == 6U);
+    NC_CHECK(network.stats().peak_pending_bytes == 6U);
+
+    netchaos::Packet overflow_first{
+        3U, 1U, 2U, 2U, {std::byte{7}}
+    };
+    netchaos::Packet overflow_second{
+        4U, 3U, 4U, 2U, {std::byte{8}}
+    };
+    NC_CHECK(network.send(std::move(overflow_first), netchaos::SimTime{1}));
+    NC_CHECK(network.send(std::move(overflow_second), netchaos::SimTime{1}));
+    NC_CHECK(network.pending_bytes() == 6U);
+    NC_CHECK(network.stats().queue_dropped == 2U);
+    NC_CHECK(network.receive_ready(netchaos::SimTime::max()).size() == 2U);
+    NC_CHECK(network.pending_bytes() == 0U);
 }

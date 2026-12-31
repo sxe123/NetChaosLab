@@ -102,9 +102,38 @@ void VirtualNetwork::emit(TraceKind kind, SimTime time, const Packet& packet,
     }
 }
 
-void VirtualNetwork::queue_packet(Packet packet, SimTime now,
+bool VirtualNetwork::can_queue(std::size_t payload_bytes) const noexcept {
+    if (profile_.max_pending_packets != 0U &&
+        events_.size() >= profile_.max_pending_packets) {
+        return false;
+    }
+    if (profile_.max_pending_bytes != 0U &&
+        (pending_bytes_ > profile_.max_pending_bytes ||
+         payload_bytes > profile_.max_pending_bytes - pending_bytes_)) {
+        return false;
+    }
+    return payload_bytes <=
+           std::numeric_limits<std::size_t>::max() - pending_bytes_;
+}
+
+bool VirtualNetwork::queue_packet(Packet packet, SimTime now,
                                   SimTime extra_delay, SimTime sampled_jitter,
                                   bool duplicate_copy) {
+    const std::size_t payload_bytes = packet.payload.size();
+    if (!can_queue(payload_bytes)) {
+        ++stats_.queue_dropped;
+        if (duplicate_copy) {
+            ++stats_.duplicate_queue_dropped;
+        } else {
+            ++stats_.dropped;
+        }
+        emit(TraceKind::dropped, now, packet,
+             duplicate_copy
+                 ? "duplicate copy dropped: queue capacity reached"
+                 : "packet dropped: queue capacity reached");
+        return false;
+    }
+
     const SimTime start = std::max(now, next_transmit_time_);
     const SimTime tx = serialization_time(packet.payload.size());
 
@@ -127,7 +156,12 @@ void VirtualNetwork::queue_packet(Packet packet, SimTime now,
 
     events_.push_back(Event{due, next_event_order_++, std::move(packet), now});
     std::push_heap(events_.begin(), events_.end(), LaterEvent{});
+    pending_bytes_ += payload_bytes;
+    if (duplicate_copy) {
+        ++stats_.duplicated;
+    }
     stats_.peak_pending = std::max(stats_.peak_pending, events_.size());
+    stats_.peak_pending_bytes = std::max(stats_.peak_pending_bytes, pending_bytes_);
 
     if (trace_sink_) {
         trace_sink_(TraceEvent{
@@ -135,6 +169,7 @@ void VirtualNetwork::queue_packet(Packet packet, SimTime now,
             payload_size,
             duplicate_copy ? "duplicate scheduled" : "scheduled for delivery"});
     }
+    return true;
 }
 
 bool VirtualNetwork::send(Packet packet, SimTime now) {
@@ -202,16 +237,19 @@ bool VirtualNetwork::send(Packet packet, SimTime now) {
     // second payload copy when a duplicate is actually scheduled.
     const SimTime original_jitter = random_jitter();
     const bool duplicate = chance(profile_.duplicate_rate);
+    const bool original_fits = can_queue(packet.payload.size());
     Packet duplicate_packet;
-    if (duplicate) {
+    if (duplicate && original_fits) {
         duplicate_packet = packet;
     }
 
-    queue_packet(std::move(packet), now, reorder, original_jitter, false);
-    if (duplicate) {
-        ++stats_.duplicated;
-        queue_packet(std::move(duplicate_packet), now, reorder,
-                     random_jitter(), true);
+    if (!queue_packet(std::move(packet), now, reorder,
+                      original_jitter, false)) {
+        return true;
+    }
+    if (duplicate && original_fits) {
+        (void)queue_packet(std::move(duplicate_packet), now, reorder,
+                           random_jitter(), true);
     }
     return true;
 }
@@ -222,6 +260,9 @@ std::vector<Delivery> VirtualNetwork::receive_ready(SimTime now) {
         std::pop_heap(events_.begin(), events_.end(), LaterEvent{});
         Event event = std::move(events_.back());
         events_.pop_back();
+
+        const std::size_t delivered_payload_bytes = event.packet.payload.size();
+        pending_bytes_ -= delivered_payload_bytes;
 
         ++stats_.delivered;
         stats_.bytes_delivered +=
@@ -246,6 +287,7 @@ void VirtualNetwork::reset(FaultProfile profile, std::uint64_t seed) {
     next_event_order_ = 0;
     next_transmit_time_ = SimTime::zero();
     loss_burst_active_ = false;
+    pending_bytes_ = 0U;
 }
 
 } // namespace netchaos

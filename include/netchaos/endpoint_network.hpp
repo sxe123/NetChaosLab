@@ -18,6 +18,8 @@ struct EndpointLinkSnapshot {
     EndpointId destination{};
     FaultProfile profile{};
     NetworkStats stats{};
+    std::size_t pending_packets{};
+    std::size_t pending_bytes{};
 };
 
 // A deterministic collection of independent, one-way endpoint links.
@@ -49,10 +51,13 @@ public:
 
     void set_trace_sink(TraceSink sink);
 
-    // Returns counters summed across links. peak_pending is the maximum
-    // aggregate number of queued deliveries observed by this network.
+    // Packet counters are summed across links. peak_pending and
+    // peak_pending_bytes are high-water marks of aggregate pending usage
+    // observed by this network; each route snapshot retains its own peak.
     [[nodiscard]] NetworkStats stats() const noexcept;
     [[nodiscard]] std::size_t pending() const noexcept;
+    // Current aggregate payload bytes held by all directed route queues.
+    [[nodiscard]] std::size_t pending_bytes() const noexcept;
 
     // Returns detached route snapshots in deterministic (source, destination)
     // order. Later sends/resets do not mutate previously returned snapshots.
@@ -75,6 +80,7 @@ private:
     LinkMap links_;
     TraceSink trace_sink_;
     std::size_t peak_pending_{0};
+    std::size_t peak_pending_bytes_{0};
 };
 
 } // namespace netchaos

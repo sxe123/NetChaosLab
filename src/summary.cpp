@@ -77,6 +77,18 @@ void validate_summary_for_json(const SimulationSummary& summary) {
     if (summary.stats.burst_dropped > summary.stats.dropped) {
         throw std::invalid_argument("summary burst-dropped count exceeds total drops");
     }
+    if ((summary.profile.max_pending_packets != 0U &&
+         summary.stats.peak_pending > summary.profile.max_pending_packets) ||
+        (summary.profile.max_pending_bytes != 0U &&
+         summary.stats.peak_pending_bytes > summary.profile.max_pending_bytes)) {
+        throw std::invalid_argument(
+            "summary peak queue usage exceeds its configured capacity");
+    }
+    if (summary.stats.queue_dropped < summary.stats.duplicate_queue_dropped ||
+        summary.stats.queue_dropped - summary.stats.duplicate_queue_dropped >
+            summary.stats.dropped) {
+        throw std::invalid_argument("summary queue-drop counters are inconsistent");
+    }
     const std::uint64_t surviving = accepted - summary.stats.dropped;
     if (summary.stats.duplicated > surviving) {
         throw std::invalid_argument("summary duplicate count exceeds surviving packets");
@@ -156,12 +168,24 @@ SimulationSummary make_simulation_summary(
         throw std::invalid_argument("rejected packet count exceeds submitted packet count");
     }
 
+    if ((profile.max_pending_packets != 0U &&
+         stats.peak_pending > profile.max_pending_packets) ||
+        (profile.max_pending_bytes != 0U &&
+         stats.peak_pending_bytes > profile.max_pending_bytes)) {
+        throw std::invalid_argument(
+            "peak queue usage exceeds the configured queue capacity");
+    }
+
     const std::uint64_t accepted_packets = stats.submitted - stats.rejected;
     if (stats.dropped > accepted_packets) {
         throw std::invalid_argument("dropped packet count exceeds accepted packet count");
     }
     if (stats.burst_dropped > stats.dropped) {
         throw std::invalid_argument("burst-dropped count exceeds total dropped packets");
+    }
+    if (stats.queue_dropped < stats.duplicate_queue_dropped ||
+        stats.queue_dropped - stats.duplicate_queue_dropped > stats.dropped) {
+        throw std::invalid_argument("queue-drop counters are inconsistent");
     }
     const std::uint64_t surviving_packets =
         accepted_packets - stats.dropped;
@@ -268,7 +292,9 @@ void write_summary_json(const SimulationSummary& summary, std::ostream& output) 
            << "      \"reorder_delay_ns\": " << summary.profile.reorder_delay.count() << ",\n"
            << "      \"bandwidth_bytes_per_second\": "
            << summary.profile.bandwidth_bytes_per_second << ",\n"
-           << "      \"max_packet_bytes\": " << summary.profile.max_packet_bytes << "\n"
+           << "      \"max_packet_bytes\": " << summary.profile.max_packet_bytes << ",\n"
+           << "      \"max_pending_packets\": " << summary.profile.max_pending_packets << ",\n"
+           << "      \"max_pending_bytes\": " << summary.profile.max_pending_bytes << "\n"
            << "    }\n"
            << "  },\n"
            << "  \"packets\": {\n"
@@ -277,13 +303,16 @@ void write_summary_json(const SimulationSummary& summary, std::ostream& output) 
            << "    \"rejected\": " << summary.stats.rejected << ",\n"
            << "    \"dropped\": " << summary.stats.dropped << ",\n"
            << "    \"burst_dropped\": " << summary.stats.burst_dropped << ",\n"
+           << "    \"queue_dropped\": " << summary.stats.queue_dropped << ",\n"
+           << "    \"duplicate_queue_dropped\": " << summary.stats.duplicate_queue_dropped << ",\n"
            << "    \"delivered\": " << summary.stats.delivered << ",\n"
            << "    \"duplicate_copies_scheduled\": " << summary.stats.duplicated << ",\n"
            << "    \"corrupted\": " << summary.stats.corrupted << ",\n"
            << "    \"loss_rate\": " << summary.loss_rate << ",\n"
            << "    \"bytes_submitted\": " << summary.stats.bytes_submitted << ",\n"
            << "    \"bytes_delivered\": " << summary.stats.bytes_delivered << ",\n"
-           << "    \"peak_pending\": " << summary.stats.peak_pending << "\n"
+           << "    \"peak_pending\": " << summary.stats.peak_pending << ",\n"
+           << "    \"peak_pending_bytes\": " << summary.stats.peak_pending_bytes << "\n"
            << "  },\n"
            << "  \"latency\": {\n"
            << "    \"unit\": \"ns\",\n"

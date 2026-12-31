@@ -51,7 +51,9 @@
             "max_packet_bytes",
             "loss_burst_enter_rate",
             "loss_burst_exit_rate",
-            "loss_burst_rate"
+            "loss_burst_rate",
+            "max_pending_packets",
+            "max_pending_bytes"
           ],
           "properties": {
             "loss_rate": {
@@ -108,6 +110,18 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1
+            },
+            "max_pending_packets": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Zero means unlimited; otherwise limits queued packet copies on this link.",
+              "maximum": 18446744073709551615
+            },
+            "max_pending_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Zero means unlimited; otherwise caps total queued payload bytes on this link.",
+              "maximum": 18446744073709551615
             }
           }
         }
@@ -128,7 +142,10 @@
         "bytes_submitted",
         "bytes_delivered",
         "peak_pending",
-        "burst_dropped"
+        "burst_dropped",
+        "queue_dropped",
+        "duplicate_queue_dropped",
+        "peak_pending_bytes"
       ],
       "properties": {
         "submitted": {
@@ -174,11 +191,25 @@
         },
         "peak_pending": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 18446744073709551615
         },
         "burst_dropped": {
           "type": "integer",
           "minimum": 0
+        },
+        "queue_dropped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duplicate_queue_dropped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "peak_pending_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
         }
       }
     },
