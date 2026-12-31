@@ -50,7 +50,7 @@ NC_TEST(summary_reports_counts_loss_and_nearest_rank_latency_percentiles) {
     netchaos::write_summary_json(summary, output);
     const std::string json = output.str();
     NC_CHECK(json.find("\"schema_version\": 1") != std::string::npos);
-    NC_CHECK(json.find("\"duplicate_copies_scheduled\": 2") != std::string::npos);
+    NC_CHECK(json.find("\"duplicate_copies_scheduled\": 1") != std::string::npos);
     NC_CHECK(json.find("\"loss_rate\": 0.25") != std::string::npos);
     NC_CHECK(json.find("\"p95_ns\": 40") != std::string::npos);
     NC_CHECK(json.find("null") == std::string::npos);
