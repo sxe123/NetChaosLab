@@ -313,3 +313,18 @@ NC_TEST(summary_json_uses_json_number_format_under_custom_stream_locale) {
     NC_CHECK(output.fill() == '#');
     NC_CHECK(output.width() == 12);
 }
+
+NC_TEST(summary_rejects_invalid_burst_loss_profile_probabilities) {
+    netchaos::FaultProfile profile;
+    profile.loss_burst_enter_rate = 1.2;
+    netchaos::NetworkStats stats;
+
+    bool threw = false;
+    try {
+        (void)netchaos::make_simulation_summary(
+            1U, 0U, 0U, profile, stats, {});
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw);
+}

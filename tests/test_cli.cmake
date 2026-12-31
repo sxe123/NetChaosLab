@@ -28,10 +28,11 @@ endfunction()
 set(scenario "${NETCHAOS_TEST_DIR}/scenario.json")
 set(report "${NETCHAOS_TEST_DIR}/summary.json")
 set(trace "${NETCHAOS_TEST_DIR}/trace.jsonl")
-file(WRITE "${scenario}" "{\"packets\": 10, \"seed\": 42, \"payload_bytes\": 16}")
+file(WRITE "${scenario}" "{\"packets\": 10, \"seed\": 42, \"payload_bytes\": 16, \"loss_burst_enter\": 0.2, \"loss_burst_exit\": 0.4, \"loss_burst_rate\": 0.8}")
 run_cli("0"
     --scenario "${scenario}"
     --packets 5
+    --loss-burst-enter 0.3
     --summary-json "${report}"
     --trace "${trace}"
 )
@@ -61,6 +62,24 @@ string(JSON payload_bytes ERROR_VARIABLE json_error
 if(NOT "${json_error}" STREQUAL "NOTFOUND" OR
    NOT "${payload_bytes}" STREQUAL "16")
     message(FATAL_ERROR "scenario payload size was not retained: ${json_error}")
+endif()
+string(JSON burst_enter ERROR_VARIABLE json_error
+    GET "${report_json}" simulation fault_profile loss_burst_enter_rate)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR
+   NOT "${burst_enter}" STREQUAL "0.3")
+    message(FATAL_ERROR "CLI burst-enter override was not applied: ${json_error}")
+endif()
+string(JSON burst_exit ERROR_VARIABLE json_error
+    GET "${report_json}" simulation fault_profile loss_burst_exit_rate)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR
+   NOT "${burst_exit}" STREQUAL "0.4")
+    message(FATAL_ERROR "scenario burst-exit value was not retained: ${json_error}")
+endif()
+string(JSON burst_rate ERROR_VARIABLE json_error
+    GET "${report_json}" simulation fault_profile loss_burst_rate)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR
+   NOT "${burst_rate}" STREQUAL "0.8")
+    message(FATAL_ERROR "scenario burst loss rate was not retained: ${json_error}")
 endif()
 file(STRINGS "${trace}" trace_lines)
 if(NOT trace_lines)

@@ -207,3 +207,25 @@ NC_TEST(endpoint_network_summary_path_writer_preserves_existing_file_on_invalid_
     NC_CHECK(threw);
     NC_CHECK(contents == "preserve this endpoint report");
 }
+
+NC_TEST(endpoint_summary_writer_rejects_invalid_burst_profile_probability) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 2};
+    netchaos::FaultProfile route_profile;
+    route_profile.loss_burst_exit_rate = 0.3;
+    network.set_link_profile(1U, 2U, route_profile);
+    const auto summary = netchaos::make_endpoint_network_summary(
+        2U, 0U, network, {});
+
+    auto invalid = summary;
+    NC_CHECK(invalid.routes.size() == 1U);
+    invalid.routes.front().profile.loss_burst_rate = 1.5;
+
+    bool threw = false;
+    try {
+        std::ostringstream output;
+        netchaos::write_endpoint_network_summary_json(invalid, output);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw);
+}
