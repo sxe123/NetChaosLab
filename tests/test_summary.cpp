@@ -377,6 +377,8 @@ NC_TEST(summary_json_reports_queue_overflow_and_duplicate_copy_counters) {
     const std::string json = output.str();
 
     NC_CHECK(json.find("\"max_pending_packets\": 0") != std::string::npos);
+    NC_CHECK(json.find("\"max_pending_bytes\": 0") != std::string::npos);
+    NC_CHECK(json.find("\"peak_pending_bytes\": 0") != std::string::npos);
     NC_CHECK(json.find("\"queue_dropped\": 1") != std::string::npos);
     NC_CHECK(json.find("\"duplicate_queue_dropped\": 1") != std::string::npos);
     NC_CHECK(json.find("\"dropped\": 0") != std::string::npos);

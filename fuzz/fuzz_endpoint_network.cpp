@@ -78,6 +78,7 @@ void require_stats_equal(const netchaos::NetworkStats& left,
     require(left.bytes_submitted == right.bytes_submitted);
     require(left.bytes_delivered == right.bytes_delivered);
     require(left.peak_pending == right.peak_pending);
+    require(left.peak_pending_bytes == right.peak_pending_bytes);
 }
 
 } // namespace

@@ -25,6 +25,7 @@ void check_stats_equal(const netchaos::NetworkStats& left,
     NC_CHECK(left.bytes_submitted == right.bytes_submitted);
     NC_CHECK(left.bytes_delivered == right.bytes_delivered);
     NC_CHECK(left.peak_pending == right.peak_pending);
+    NC_CHECK(left.peak_pending_bytes == right.peak_pending_bytes);
 }
 
 void check_trace_equal(const std::vector<netchaos::TraceEvent>& left,

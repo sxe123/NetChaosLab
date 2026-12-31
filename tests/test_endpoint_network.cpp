@@ -323,3 +323,42 @@ NC_TEST(endpoint_network_enforces_queue_capacity_independently_per_route) {
     const auto deliveries = network.receive_ready(netchaos::SimTime::max());
     NC_CHECK(deliveries.size() == 2U);
 }
+
+NC_TEST(endpoint_network_enforces_pending_byte_capacity_independently_per_route) {
+    netchaos::FaultProfile defaults;
+    defaults.base_latency = netchaos::SimTime{0};
+    defaults.jitter = netchaos::SimTime{0};
+    defaults.reorder_delay = netchaos::SimTime{0};
+    netchaos::EndpointNetwork network{defaults, 902U};
+
+    netchaos::FaultProfile bounded = defaults;
+    bounded.max_pending_bytes = 3U;
+    network.set_link_profile(1U, 2U, bounded);
+    network.set_link_profile(3U, 4U, bounded);
+
+    netchaos::Packet first{
+        1U, 1U, 2U, 1U,
+        {std::byte{1}, std::byte{2}, std::byte{3}}
+    };
+    netchaos::Packet second{
+        2U, 3U, 4U, 1U,
+        {std::byte{4}, std::byte{5}, std::byte{6}}
+    };
+    NC_CHECK(network.send(std::move(first), netchaos::SimTime{0}));
+    NC_CHECK(network.send(std::move(second), netchaos::SimTime{0}));
+    NC_CHECK(network.pending_bytes() == 6U);
+    NC_CHECK(network.stats().peak_pending_bytes == 6U);
+
+    netchaos::Packet overflow_first{
+        3U, 1U, 2U, 2U, {std::byte{7}}
+    };
+    netchaos::Packet overflow_second{
+        4U, 3U, 4U, 2U, {std::byte{8}}
+    };
+    NC_CHECK(network.send(std::move(overflow_first), netchaos::SimTime{1}));
+    NC_CHECK(network.send(std::move(overflow_second), netchaos::SimTime{1}));
+    NC_CHECK(network.pending_bytes() == 6U);
+    NC_CHECK(network.stats().queue_dropped == 2U);
+    NC_CHECK(network.receive_ready(netchaos::SimTime::max()).size() == 2U);
+    NC_CHECK(network.pending_bytes() == 0U);
+}

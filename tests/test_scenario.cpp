@@ -255,3 +255,23 @@ NC_TEST(scenario_json_rejects_max_pending_packets_outside_size_t) {
     }
     NC_CHECK(threw == (sizeof(std::size_t) < sizeof(std::uint64_t)));
 }
+
+NC_TEST(scenario_json_parses_and_defaults_max_pending_bytes) {
+    const auto defaults = netchaos::parse_scenario_json(R"({"seed":9})");
+    NC_CHECK(defaults.profile.max_pending_bytes == 0U);
+
+    const auto configured = netchaos::parse_scenario_json(
+        R"({"max_pending_bytes": 16384})");
+    NC_CHECK(configured.profile.max_pending_bytes == 16384U);
+}
+
+NC_TEST(scenario_json_rejects_max_pending_bytes_outside_size_t) {
+    bool threw = false;
+    try {
+        (void)netchaos::parse_scenario_json(
+            R"({"max_pending_bytes": 18446744073709551615})");
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw == (sizeof(std::size_t) < sizeof(std::uint64_t)));
+}

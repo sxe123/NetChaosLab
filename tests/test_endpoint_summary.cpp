@@ -349,3 +349,32 @@ NC_TEST(endpoint_summary_aggregates_queue_drop_counters_and_keeps_loss_rate_pack
     NC_CHECK(json.find("\"queue_dropped\":1") != std::string::npos);
     NC_CHECK(json.find("\"duplicate_queue_dropped\":1") != std::string::npos);
 }
+
+NC_TEST(endpoint_summary_json_reports_route_byte_capacity_and_peak_queue_bytes) {
+    netchaos::FaultProfile defaults;
+    defaults.base_latency = netchaos::SimTime{0};
+    defaults.jitter = netchaos::SimTime{0};
+    defaults.reorder_delay = netchaos::SimTime{0};
+    netchaos::EndpointNetwork network{defaults, 78U};
+    netchaos::FaultProfile bounded = defaults;
+    bounded.max_pending_bytes = 12U;
+    network.set_link_profile(1U, 2U, bounded);
+
+    netchaos::Packet packet{
+        1U, 1U, 2U, 1U,
+        {std::byte{1}, std::byte{2}, std::byte{3}, std::byte{4}}
+    };
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+    NC_CHECK(network.pending_bytes() == 4U);
+    const auto deliveries = network.receive_ready(netchaos::SimTime::max());
+    const auto summary = netchaos::make_endpoint_network_summary(
+        78U, 1U, network, deliveries);
+
+    NC_CHECK(summary.stats.peak_pending_bytes == 4U);
+    NC_CHECK(summary.routes.front().stats.peak_pending_bytes == 4U);
+    std::ostringstream output;
+    netchaos::write_endpoint_network_summary_json(summary, output);
+    const std::string json = output.str();
+    NC_CHECK(json.find("\"max_pending_bytes\":12") != std::string::npos);
+    NC_CHECK(json.find("\"peak_pending_bytes\":4") != std::string::npos);
+}

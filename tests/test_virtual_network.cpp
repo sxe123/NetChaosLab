@@ -449,3 +449,68 @@ NC_TEST(queue_overflow_does_not_advance_the_bandwidth_serialization_clock) {
     NC_CHECK(third_delivery.front().delivered_at ==
              std::chrono::seconds{2});
 }
+
+NC_TEST(virtual_network_byte_capacity_rejects_payload_without_corrupting_queue_accounting) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = netchaos::SimTime{0};
+    profile.jitter = netchaos::SimTime{0};
+    profile.reorder_delay = netchaos::SimTime{0};
+    profile.max_pending_bytes = 4U;
+
+    netchaos::VirtualNetwork network{profile, 501U};
+    netchaos::Packet first{
+        1U, 1U, 2U, 1U,
+        {std::byte{1}, std::byte{2}, std::byte{3}}
+    };
+    NC_CHECK(network.send(std::move(first), netchaos::SimTime{0}));
+    NC_CHECK(network.pending_bytes() == 3U);
+    NC_CHECK(network.stats().peak_pending_bytes == 3U);
+
+    netchaos::Packet second{
+        2U, 1U, 2U, 2U,
+        {std::byte{4}, std::byte{5}}
+    };
+    NC_CHECK(network.send(std::move(second), netchaos::SimTime{1}));
+    NC_CHECK(network.pending() == 1U);
+    NC_CHECK(network.pending_bytes() == 3U);
+    NC_CHECK(network.stats().queue_dropped == 1U);
+    NC_CHECK(network.stats().dropped == 1U);
+    NC_CHECK(network.stats().peak_pending_bytes == 3U);
+
+    const auto first_delivery = network.receive_ready(netchaos::SimTime::max());
+    NC_CHECK(first_delivery.size() == 1U);
+    NC_CHECK(network.pending_bytes() == 0U);
+
+    netchaos::Packet exact_fit{
+        3U, 1U, 2U, 3U,
+        {std::byte{6}, std::byte{7}, std::byte{8}, std::byte{9}}
+    };
+    NC_CHECK(network.send(std::move(exact_fit), netchaos::SimTime{2}));
+    NC_CHECK(network.pending_bytes() == 4U);
+    NC_CHECK(network.stats().peak_pending_bytes == 4U);
+    NC_CHECK(network.receive_ready(netchaos::SimTime::max()).size() == 1U);
+    NC_CHECK(network.pending_bytes() == 0U);
+}
+
+NC_TEST(virtual_network_duplicate_copy_obeys_pending_byte_capacity) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = netchaos::SimTime{0};
+    profile.jitter = netchaos::SimTime{0};
+    profile.reorder_delay = netchaos::SimTime{0};
+    profile.duplicate_rate = 1.0;
+    profile.max_pending_bytes = 4U;
+
+    netchaos::VirtualNetwork network{profile, 502U};
+    netchaos::Packet packet{
+        1U, 1U, 2U, 1U,
+        {std::byte{1}, std::byte{2}, std::byte{3}, std::byte{4}}
+    };
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+    NC_CHECK(network.pending() == 1U);
+    NC_CHECK(network.pending_bytes() == 4U);
+    NC_CHECK(network.stats().queue_dropped == 1U);
+    NC_CHECK(network.stats().duplicate_queue_dropped == 1U);
+    NC_CHECK(network.stats().peak_pending_bytes == 4U);
+    NC_CHECK(network.receive_ready(netchaos::SimTime::max()).size() == 1U);
+    NC_CHECK(network.pending_bytes() == 0U);
+}
