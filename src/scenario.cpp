@@ -371,6 +371,15 @@ Scenario parse_scenario_json(std::string_view json) {
             scenario.profile.corruption_rate = parse_probability(value, "corruption");
         } else if (key == "reorder") {
             scenario.profile.reorder_rate = parse_probability(value, "reorder");
+        } else if (key == "loss_burst_enter") {
+            scenario.profile.loss_burst_enter_rate =
+                parse_probability(value, "loss_burst_enter");
+        } else if (key == "loss_burst_exit") {
+            scenario.profile.loss_burst_exit_rate =
+                parse_probability(value, "loss_burst_exit");
+        } else if (key == "loss_burst_rate") {
+            scenario.profile.loss_burst_rate =
+                parse_probability(value, "loss_burst_rate");
         } else if (key == "latency_ms") {
             scenario.profile.base_latency =
                 std::chrono::milliseconds{parse_milliseconds(value, "latency_ms")};

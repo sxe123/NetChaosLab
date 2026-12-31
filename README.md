@@ -14,7 +14,7 @@ It is intentionally transport-agnostic: it does not replace ENet, GameNetworking
 
 - Deterministic PCG32 random stream with an explicit seed.
 - Simulated one-way base latency and symmetric jitter.
-- Probabilistic packet loss, duplication, payload-bit corruption, and extra-delay reordering.
+- Probabilistic packet loss, correlated Gilbert-Elliott burst loss, duplication, payload-bit corruption, and extra-delay reordering.
 - Optional bandwidth shaping with packet serialization time.
 - Configurable maximum payload size; oversized packets are rejected before queueing.
 - Stable delivery ordering for events with the same simulated arrival time.

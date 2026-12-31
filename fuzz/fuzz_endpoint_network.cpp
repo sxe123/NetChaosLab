@@ -102,6 +102,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
         profile.duplicate_rate = static_cast<double>(input.next()) / 255.0;
         profile.corruption_rate = static_cast<double>(input.next()) / 255.0;
         profile.reorder_rate = static_cast<double>(input.next()) / 255.0;
+        profile.loss_burst_enter_rate = static_cast<double>(input.next()) / 255.0;
+        profile.loss_burst_exit_rate = static_cast<double>(input.next()) / 255.0;
+        profile.loss_burst_rate = static_cast<double>(input.next()) / 255.0;
         profile.base_latency = netchaos::SimTime{
             static_cast<std::int64_t>(input.next_u32() % 500'001U)};
         profile.jitter = netchaos::SimTime{
