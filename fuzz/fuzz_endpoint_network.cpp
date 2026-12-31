@@ -1,8 +1,10 @@
 #include "netchaos/endpoint_summary.hpp"
 
 #include <array>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <cstdlib>
 #include <sstream>
 #include <string>

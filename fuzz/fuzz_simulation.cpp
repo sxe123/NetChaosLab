@@ -1,8 +1,10 @@
 #include "netchaos/virtual_network.hpp"
 
 #include <array>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <cstdlib>
 #include <utility>
 #include <vector>
