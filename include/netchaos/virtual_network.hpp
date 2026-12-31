@@ -21,6 +21,7 @@ private:
  struct Event { SimTime due{}; std::uint64_t order{}; Packet packet; SimTime sent_at{}; };
  struct LaterEvent { bool operator()(const Event& a,const Event& b) const noexcept { if(a.due!=b.due)return a.due>b.due; return a.order>b.order; } };
  [[nodiscard]] bool chance(double probability) noexcept;
+ [[nodiscard]] bool can_queue(std::size_t payload_bytes) const noexcept;
  [[nodiscard]] SimTime random_jitter() noexcept;
  [[nodiscard]] SimTime serialization_time(std::size_t bytes) const noexcept;
  void emit(TraceKind kind,SimTime time,const Packet& packet,std::string detail={});

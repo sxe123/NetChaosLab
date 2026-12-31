@@ -102,21 +102,25 @@ void VirtualNetwork::emit(TraceKind kind, SimTime time, const Packet& packet,
     }
 }
 
+bool VirtualNetwork::can_queue(std::size_t payload_bytes) const noexcept {
+    if (profile_.max_pending_packets != 0U &&
+        events_.size() >= profile_.max_pending_packets) {
+        return false;
+    }
+    if (profile_.max_pending_bytes != 0U &&
+        (pending_bytes_ > profile_.max_pending_bytes ||
+         payload_bytes > profile_.max_pending_bytes - pending_bytes_)) {
+        return false;
+    }
+    return payload_bytes <=
+           std::numeric_limits<std::size_t>::max() - pending_bytes_;
+}
+
 bool VirtualNetwork::queue_packet(Packet packet, SimTime now,
                                   SimTime extra_delay, SimTime sampled_jitter,
                                   bool duplicate_copy) {
     const std::size_t payload_bytes = packet.payload.size();
-    const std::size_t max_size = std::numeric_limits<std::size_t>::max();
-    const bool packet_limit_full =
-        profile_.max_pending_packets != 0U &&
-        events_.size() >= profile_.max_pending_packets;
-    const bool byte_limit_full =
-        profile_.max_pending_bytes != 0U &&
-        (pending_bytes_ > profile_.max_pending_bytes ||
-         payload_bytes > profile_.max_pending_bytes - pending_bytes_);
-    const bool byte_counter_overflow =
-        payload_bytes > max_size - pending_bytes_;
-    if (packet_limit_full || byte_limit_full || byte_counter_overflow) {
+    if (!can_queue(payload_bytes)) {
         ++stats_.queue_dropped;
         if (duplicate_copy) {
             ++stats_.duplicate_queue_dropped;
@@ -233,8 +237,9 @@ bool VirtualNetwork::send(Packet packet, SimTime now) {
     // second payload copy when a duplicate is actually scheduled.
     const SimTime original_jitter = random_jitter();
     const bool duplicate = chance(profile_.duplicate_rate);
+    const bool original_fits = can_queue(packet.payload.size());
     Packet duplicate_packet;
-    if (duplicate) {
+    if (duplicate && original_fits) {
         duplicate_packet = packet;
     }
 
@@ -242,7 +247,7 @@ bool VirtualNetwork::send(Packet packet, SimTime now) {
                       original_jitter, false)) {
         return true;
     }
-    if (duplicate) {
+    if (duplicate && original_fits) {
         (void)queue_packet(std::move(duplicate_packet), now, reorder,
                            random_jitter(), true);
     }

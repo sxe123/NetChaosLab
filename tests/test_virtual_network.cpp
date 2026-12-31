@@ -519,3 +519,26 @@ NC_TEST(virtual_network_duplicate_copy_obeys_pending_byte_capacity) {
     NC_CHECK(network.receive_ready(netchaos::SimTime::max()).size() == 1U);
     NC_CHECK(network.pending_bytes() == 0U);
 }
+
+NC_TEST(virtual_network_does_not_attempt_duplicate_when_original_cannot_enter_queue) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = netchaos::SimTime{0};
+    profile.jitter = netchaos::SimTime{0};
+    profile.reorder_delay = netchaos::SimTime{0};
+    profile.duplicate_rate = 1.0;
+    profile.max_pending_bytes = 1U;
+
+    netchaos::VirtualNetwork network{profile, 503U};
+    netchaos::Packet first{1U, 1U, 2U, 1U, {std::byte{1}}};
+    NC_CHECK(network.send(std::move(first), netchaos::SimTime{0}));
+    NC_CHECK(network.pending() == 1U);
+    NC_CHECK(network.stats().duplicate_queue_dropped == 1U);
+
+    netchaos::Packet second{2U, 1U, 2U, 2U, {std::byte{2}}};
+    NC_CHECK(network.send(std::move(second), netchaos::SimTime{1}));
+    NC_CHECK(network.pending() == 1U);
+    NC_CHECK(network.stats().dropped == 1U);
+    NC_CHECK(network.stats().queue_dropped == 2U);
+    NC_CHECK(network.stats().duplicate_queue_dropped == 1U);
+    NC_CHECK(network.stats().duplicated == 0U);
+}
