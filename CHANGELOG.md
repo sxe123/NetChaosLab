@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Execute the endpoint example from CTest and validate its generated route-summary JSON, schema version, and deterministic route order.
 - Reject endpoint reports containing deliveries for unknown routes and preserve existing files when invalid reports are written.
 - Extend the endpoint example to emit aggregate and per-route JSON diagnostics.
 - Add locale regression tests and conditional null/value constraints to endpoint summary JSON Schema latency fields.

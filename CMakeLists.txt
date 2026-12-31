@@ -45,6 +45,13 @@ if(NETCHAOS_BUILD_TESTS)
     "-DNETCHAOS_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/cli-integration"
     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.cmake)
  endif()
+ if(NETCHAOS_BUILD_EXAMPLES)
+  add_test(NAME netchaos-endpoints-example-integration
+   COMMAND ${CMAKE_COMMAND}
+    "-DNETCHAOS_ENDPOINTS_EXAMPLE=$<TARGET_FILE:netchaos-endpoints-example>"
+    "-DNETCHAOS_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/endpoint-example-integration"
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_endpoints_example.cmake)
+ endif()
 endif()
 include(GNUInstallDirs)
 install(TARGETS netchaos EXPORT NetChaosLabTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
