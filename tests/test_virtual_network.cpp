@@ -187,3 +187,27 @@ NC_TEST(queue_trace_keeps_packet_metadata_without_copying_packet_payloads) {
     NC_CHECK(events[1].payload_size == 3U);
     NC_CHECK(events[1].detail == "scheduled for delivery");
 }
+
+NC_TEST(delivery_heap_moves_payloads_and_preserves_equal_time_fifo_order) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = netchaos::SimTime{0};
+    netchaos::VirtualNetwork network{profile, 11};
+
+    for (std::uint64_t i = 0; i < 128U; ++i) {
+        netchaos::Packet packet{
+            i + 1U, 1U, 2U, static_cast<std::uint32_t>(i),
+            std::vector<std::byte>(4096U, static_cast<std::byte>(i & 0xFFU))
+        };
+        NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+    }
+
+    const auto deliveries = network.receive_ready(netchaos::SimTime{0});
+    NC_CHECK(deliveries.size() == 128U);
+    for (std::size_t i = 0; i < deliveries.size(); ++i) {
+        NC_CHECK(deliveries[i].packet.id == i + 1U);
+        NC_CHECK(deliveries[i].packet.payload.size() == 4096U);
+        NC_CHECK(deliveries[i].packet.payload.front() ==
+                 static_cast<std::byte>(i & 0xFFU));
+    }
+    NC_CHECK(network.pending() == 0U);
+}

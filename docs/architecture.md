@@ -8,7 +8,7 @@ Game/test adapter -> Packet -> VirtualNetwork::send
   -> hard-limit validation
   -> seeded loss/corruption/duplication/reordering decisions
   -> bandwidth serialization scheduler
-  -> priority queue ordered by (arrival time, event order)
+  -> binary min-heap ordered by (arrival time, event order)
   -> receive_ready(virtual_time) -> Delivery + NetworkStats + TraceSink
 ```
 

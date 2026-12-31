@@ -2,7 +2,7 @@
 #include "netchaos/seeded_rng.hpp"
 #include "netchaos/types.hpp"
 #include <functional>
-#include <queue>
+#include <vector>
 #include <vector>
 namespace netchaos {
 struct Delivery { Packet packet; SimTime sent_at{}; SimTime delivered_at{}; };
@@ -26,7 +26,7 @@ private:
  void emit(TraceKind kind,SimTime time,const Packet& packet,std::string detail={});
  void queue_packet(Packet packet,SimTime now,SimTime extra_delay,bool duplicate_copy);
  FaultProfile profile_; SeededRng rng_; NetworkStats stats_; TraceSink trace_sink_;
- std::priority_queue<Event,std::vector<Event>,LaterEvent> events_;
+ std::vector<Event> events_;
  std::uint64_t next_event_order_{0}; SimTime next_transmit_time_{0};
 };
 }

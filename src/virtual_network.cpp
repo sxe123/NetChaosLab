@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <algorithm>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -122,7 +123,8 @@ void VirtualNetwork::queue_packet(Packet packet, SimTime now, SimTime extra_dela
     const std::uint32_t sequence = packet.sequence;
     const std::size_t payload_size = packet.payload.size();
 
-    events_.push(Event{due, next_event_order_++, std::move(packet), now});
+    events_.push_back(Event{due, next_event_order_++, std::move(packet), now});
+    std::push_heap(events_.begin(), events_.end(), LaterEvent{});
     stats_.peak_pending = std::max(stats_.peak_pending, events_.size());
 
     if (trace_sink_) {
@@ -184,9 +186,10 @@ bool VirtualNetwork::send(Packet packet, SimTime now) {
 
 std::vector<Delivery> VirtualNetwork::receive_ready(SimTime now) {
     std::vector<Delivery> output;
-    while (!events_.empty() && events_.top().due <= now) {
-        Event event = events_.top();
-        events_.pop();
+    while (!events_.empty() && events_.front().due <= now) {
+        std::pop_heap(events_.begin(), events_.end(), LaterEvent{});
+        Event event = std::move(events_.back());
+        events_.pop_back();
 
         ++stats_.delivered;
         stats_.bytes_delivered +=
@@ -207,7 +210,7 @@ void VirtualNetwork::reset(FaultProfile profile, std::uint64_t seed) {
     profile_ = profile;
     rng_ = SeededRng(seed);
     stats_ = {};
-    events_ = {};
+    events_.clear();
     next_event_order_ = 0;
     next_transmit_time_ = SimTime::zero();
 }

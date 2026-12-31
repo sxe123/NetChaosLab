@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Move packet events out of the delivery heap instead of copying payload buffers on every receive.
 - Reject UDP I/O on moved-from socket objects before touching the invalid native handle.
 - Make UDP loopback sockets movable with single-owner native-handle transfer semantics.
 - Run AddressSanitizer and UndefinedBehaviorSanitizer tests on pull requests and manual validation runs; build the library as position-independent code for shared-library consumers.
