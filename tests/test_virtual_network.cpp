@@ -1,14 +1,163 @@
 #include "netchaos/virtual_network.hpp"
 #include "test_framework.hpp"
+
 #include <chrono>
+#include <limits>
 #include <stdexcept>
 #include <utility>
-NC_TEST(delivery_waits_for_configured_latency){netchaos::FaultProfile p;p.base_latency=std::chrono::milliseconds{25};netchaos::VirtualNetwork n{p,7};netchaos::Packet x{1,10,20,1,{std::byte{1}}};NC_CHECK(n.send(x,netchaos::SimTime{0}));NC_CHECK(n.receive_ready(std::chrono::milliseconds{24}).empty());auto r=n.receive_ready(std::chrono::milliseconds{25});NC_CHECK(r.size()==1&&r.front().packet.id==1);}
-NC_TEST(loss_is_deterministic_for_a_fixed_seed){netchaos::FaultProfile p;p.loss_rate=.35;netchaos::VirtualNetwork a{p,1234},b{p,1234};for(std::uint64_t i=0;i<1000;++i){netchaos::Packet x{i,1,2,static_cast<std::uint32_t>(i),{std::byte{0x10}}};(void)a.send(x,netchaos::SimTime{0});(void)b.send(std::move(x),netchaos::SimTime{0});}NC_CHECK(a.stats().dropped==b.stats().dropped&&a.stats().dropped>250&&a.stats().dropped<450);}
-NC_TEST(packet_limit_rejects_oversized_payload){netchaos::FaultProfile p;p.max_packet_bytes=4;netchaos::VirtualNetwork n{p,1};netchaos::Packet x{1,1,2,1,std::vector<std::byte>(5)};NC_CHECK(!n.send(x,netchaos::SimTime{0})&&n.pending()==0);}
-NC_TEST(duplicate_probability_can_duplicate_every_packet){netchaos::FaultProfile p;p.duplicate_rate=1;p.base_latency=netchaos::SimTime{0};netchaos::VirtualNetwork n{p,99};netchaos::Packet x{8,1,2,8,{std::byte{8}}};NC_CHECK(n.send(x,netchaos::SimTime{0}));NC_CHECK(n.receive_ready(netchaos::SimTime{0}).size()==2);}
-NC_TEST(invalid_probability_is_rejected){netchaos::FaultProfile p;p.loss_rate=1.1;bool threw=false;try{netchaos::VirtualNetwork n{p,1};}catch(const std::invalid_argument&){threw=true;}NC_CHECK(threw);}
-NC_TEST(bandwidth_shaper_serializes_packets){netchaos::FaultProfile p;p.base_latency=netchaos::SimTime{0};p.bandwidth_bytes_per_second=1000;netchaos::VirtualNetwork n{p,11};netchaos::Packet a{1,1,2,1,std::vector<std::byte>(1000)},b{2,1,2,2,std::vector<std::byte>(1000)};NC_CHECK(n.send(std::move(a),netchaos::SimTime{0}));NC_CHECK(n.send(std::move(b),netchaos::SimTime{0}));NC_CHECK(n.receive_ready(std::chrono::milliseconds{999}).empty());NC_CHECK(n.receive_ready(std::chrono::milliseconds{1000}).size()==1);NC_CHECK(n.receive_ready(std::chrono::milliseconds{2000}).size()==1);}
-NC_TEST(corruption_flips_a_payload_bit){netchaos::FaultProfile p;p.corruption_rate=1;p.base_latency=netchaos::SimTime{0};netchaos::VirtualNetwork n{p,17};netchaos::Packet x{1,1,2,1,{std::byte{0}}};NC_CHECK(n.send(std::move(x),netchaos::SimTime{0}));auto r=n.receive_ready(netchaos::SimTime{0});NC_CHECK(r.size()==1&&r[0].packet.payload[0]!=std::byte{0}&&n.stats().corrupted==1);}
-NC_TEST(jitter_is_seed_reproducible){netchaos::FaultProfile p;p.base_latency=std::chrono::milliseconds{20};p.jitter=std::chrono::milliseconds{10};netchaos::VirtualNetwork a{p,555},b{p,555};for(std::uint64_t i=0;i<100;++i){netchaos::Packet x{i,1,2,static_cast<std::uint32_t>(i),{std::byte{0xAA}}};(void)a.send(x,std::chrono::milliseconds{static_cast<std::int64_t>(i)});(void)b.send(std::move(x),std::chrono::milliseconds{static_cast<std::int64_t>(i)});}auto x=a.receive_ready(std::chrono::seconds{1}),y=b.receive_ready(std::chrono::seconds{1});NC_CHECK(x.size()==y.size());for(std::size_t i=0;i<x.size();++i)NC_CHECK(x[i].packet.id==y[i].packet.id&&x[i].delivered_at==y[i].delivered_at);}
-NC_TEST(reset_clears_pending_events_and_statistics){netchaos::FaultProfile p;p.base_latency=std::chrono::seconds{1};netchaos::VirtualNetwork n{p,1};netchaos::Packet x{1,1,2,1,{std::byte{1}}};NC_CHECK(n.send(std::move(x),netchaos::SimTime{0})&&n.pending()==1);n.reset(netchaos::FaultProfile{},2);NC_CHECK(n.pending()==0&&n.stats().submitted==0);}
+
+NC_TEST(delivery_waits_for_configured_latency) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = std::chrono::milliseconds{25};
+    netchaos::VirtualNetwork network{profile, 7};
+    netchaos::Packet packet{1, 10, 20, 1, {std::byte{1}}};
+
+    NC_CHECK(network.send(packet, netchaos::SimTime{0}));
+    NC_CHECK(network.receive_ready(std::chrono::milliseconds{24}).empty());
+    const auto received = network.receive_ready(std::chrono::milliseconds{25});
+    NC_CHECK(received.size() == 1 && received.front().packet.id == 1);
+}
+
+NC_TEST(loss_is_deterministic_for_a_fixed_seed) {
+    netchaos::FaultProfile profile;
+    profile.loss_rate = 0.35;
+    netchaos::VirtualNetwork first{profile, 1234};
+    netchaos::VirtualNetwork second{profile, 1234};
+
+    for (std::uint64_t i = 0; i < 1000; ++i) {
+        netchaos::Packet packet{i, 1, 2, static_cast<std::uint32_t>(i),
+                                {std::byte{0x10}}};
+        (void)first.send(packet, netchaos::SimTime{0});
+        (void)second.send(std::move(packet), netchaos::SimTime{0});
+    }
+
+    NC_CHECK(first.stats().dropped == second.stats().dropped);
+    NC_CHECK(first.stats().dropped > 250 && first.stats().dropped < 450);
+}
+
+NC_TEST(packet_limit_rejects_and_counts_oversized_payload) {
+    netchaos::FaultProfile profile;
+    profile.max_packet_bytes = 4;
+    netchaos::VirtualNetwork network{profile, 1};
+    netchaos::Packet packet{1, 1, 2, 1, std::vector<std::byte>(5)};
+
+    NC_CHECK(!network.send(packet, netchaos::SimTime{0}));
+    NC_CHECK(network.pending() == 0);
+    NC_CHECK(network.stats().submitted == 1);
+    NC_CHECK(network.stats().rejected == 1);
+    NC_CHECK(network.stats().dropped == 0);
+}
+
+NC_TEST(duplicate_probability_can_duplicate_every_packet) {
+    netchaos::FaultProfile profile;
+    profile.duplicate_rate = 1.0;
+    profile.base_latency = netchaos::SimTime{0};
+    netchaos::VirtualNetwork network{profile, 99};
+    netchaos::Packet packet{8, 1, 2, 8, {std::byte{8}}};
+
+    NC_CHECK(network.send(packet, netchaos::SimTime{0}));
+    NC_CHECK(network.receive_ready(netchaos::SimTime{0}).size() == 2);
+}
+
+NC_TEST(invalid_probability_is_rejected) {
+    netchaos::FaultProfile profile;
+    profile.loss_rate = 1.1;
+    bool threw = false;
+    try {
+        netchaos::VirtualNetwork network{profile, 1};
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw);
+}
+
+NC_TEST(bandwidth_shaper_serializes_packets) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = netchaos::SimTime{0};
+    profile.bandwidth_bytes_per_second = 1000;
+    netchaos::VirtualNetwork network{profile, 11};
+    netchaos::Packet first{1, 1, 2, 1, std::vector<std::byte>(1000)};
+    netchaos::Packet second{2, 1, 2, 2, std::vector<std::byte>(1000)};
+
+    NC_CHECK(network.send(std::move(first), netchaos::SimTime{0}));
+    NC_CHECK(network.send(std::move(second), netchaos::SimTime{0}));
+    NC_CHECK(network.receive_ready(std::chrono::milliseconds{999}).empty());
+    NC_CHECK(network.receive_ready(std::chrono::milliseconds{1000}).size() == 1);
+    NC_CHECK(network.receive_ready(std::chrono::milliseconds{2000}).size() == 1);
+}
+
+NC_TEST(corruption_flips_a_payload_bit) {
+    netchaos::FaultProfile profile;
+    profile.corruption_rate = 1.0;
+    profile.base_latency = netchaos::SimTime{0};
+    netchaos::VirtualNetwork network{profile, 17};
+    netchaos::Packet packet{1, 1, 2, 1, {std::byte{0}}};
+
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+    const auto received = network.receive_ready(netchaos::SimTime{0});
+    NC_CHECK(received.size() == 1);
+    NC_CHECK(received[0].packet.payload[0] != std::byte{0});
+    NC_CHECK(network.stats().corrupted == 1);
+}
+
+NC_TEST(jitter_is_seed_reproducible) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = std::chrono::milliseconds{20};
+    profile.jitter = std::chrono::milliseconds{10};
+    netchaos::VirtualNetwork first{profile, 555};
+    netchaos::VirtualNetwork second{profile, 555};
+
+    for (std::uint64_t i = 0; i < 100; ++i) {
+        netchaos::Packet packet{i, 1, 2, static_cast<std::uint32_t>(i),
+                                {std::byte{0xAA}}};
+        (void)first.send(packet, std::chrono::milliseconds{static_cast<std::int64_t>(i)});
+        (void)second.send(std::move(packet),
+                          std::chrono::milliseconds{static_cast<std::int64_t>(i)});
+    }
+
+    const auto first_received = first.receive_ready(std::chrono::seconds{1});
+    const auto second_received = second.receive_ready(std::chrono::seconds{1});
+    NC_CHECK(first_received.size() == second_received.size());
+    for (std::size_t i = 0; i < first_received.size(); ++i) {
+        NC_CHECK(first_received[i].packet.id == second_received[i].packet.id);
+        NC_CHECK(first_received[i].delivered_at == second_received[i].delivered_at);
+    }
+}
+
+NC_TEST(reset_clears_pending_events_and_statistics) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = std::chrono::seconds{1};
+    netchaos::VirtualNetwork network{profile, 1};
+    netchaos::Packet packet{1, 1, 2, 1, {std::byte{1}}};
+
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+    NC_CHECK(network.pending() == 1);
+    network.reset(netchaos::FaultProfile{}, 2);
+    NC_CHECK(network.pending() == 0);
+    NC_CHECK(network.stats().submitted == 0);
+    NC_CHECK(network.stats().rejected == 0);
+}
+
+NC_TEST(scheduling_saturates_at_maximum_virtual_time) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = netchaos::SimTime{1};
+    netchaos::VirtualNetwork network{profile, 1};
+    netchaos::Packet packet{1, 1, 2, 1, {std::byte{1}}};
+
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime::max()));
+    const auto received = network.receive_ready(netchaos::SimTime::max());
+    NC_CHECK(received.size() == 1);
+    NC_CHECK(received.front().delivered_at == netchaos::SimTime::max());
+}
+
+NC_TEST(maximum_reorder_delay_does_not_overflow_integer_conversion) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = netchaos::SimTime{0};
+    profile.reorder_rate = 1.0;
+    profile.reorder_delay = netchaos::SimTime::max();
+    netchaos::VirtualNetwork network{profile, 42};
+    netchaos::Packet packet{1, 1, 2, 1, {std::byte{1}}};
+
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+    NC_CHECK(network.receive_ready(netchaos::SimTime::max()).size() == 1);
+}

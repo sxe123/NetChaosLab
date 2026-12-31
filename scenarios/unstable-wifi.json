@@ -1,0 +1,14 @@
+{
+  "packets": 30000,
+  "payload_bytes": 256,
+  "seed": 2026,
+  "loss": 0.015,
+  "duplicate": 0.001,
+  "corruption": 0.0,
+  "reorder": 0.03,
+  "latency_ms": 35,
+  "jitter_ms": 25,
+  "reorder_delay_ms": 90,
+  "bandwidth_kib": 0,
+  "max_packet_bytes": 65536
+}

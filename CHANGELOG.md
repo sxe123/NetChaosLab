@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+- Add dependency-free JSON scenario files and CLI loading with override support.
+- Add strict scenario parser and file-reader regression coverage.
+- Track hard-limit packet rejections separately from simulated packet loss in `NetworkStats` and CLI output.
+- Saturate virtual-time scheduling arithmetic and guard extreme jitter/reordering conversions against signed integer overflow.
+- Expand regression coverage for rejected packets and maximum virtual-time inputs.
+
 ## 0.1.0 - Initial development release
 - Deterministic virtual-link simulator.
 - Seeded packet loss, duplication, corruption, reordering delay, latency, jitter, and bandwidth shaping.
