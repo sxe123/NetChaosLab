@@ -88,6 +88,12 @@ bool parse_options(int argc, char** argv, Options& options) {
         std::cerr << "payload size must not exceed 1 MiB\n";
         return false;
     }
+    constexpr std::uint64_t max_input_bytes = 128U * 1024U * 1024U;
+    if (options.packets >
+        max_input_bytes / static_cast<std::uint64_t>(options.payload_bytes)) {
+        std::cerr << "per-run input payload must not exceed 128 MiB\\n";
+        return false;
+    }
     return true;
 }
 

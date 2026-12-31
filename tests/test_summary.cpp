@@ -20,7 +20,7 @@ NC_TEST(summary_reports_counts_loss_and_nearest_rank_latency_percentiles) {
     stats.duplicated = 1;
     stats.corrupted = 1;
     stats.bytes_submitted = 500;
-    stats.bytes_delivered = 320;
+    stats.bytes_delivered = 0;
     stats.peak_pending = 7;
 
     const std::vector<netchaos::Delivery> deliveries{
@@ -147,6 +147,27 @@ NC_TEST(summary_rejects_incomplete_delivery_samples) {
     try {
         (void)netchaos::make_simulation_summary(
             1, 2, 0, netchaos::FaultProfile{}, stats, {one_delivery});
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw);
+}
+
+NC_TEST(summary_rejects_inconsistent_delivered_byte_totals) {
+    netchaos::NetworkStats stats;
+    stats.submitted = 1;
+    stats.delivered = 1;
+    stats.bytes_delivered = 2;
+
+    netchaos::Delivery delivery;
+    delivery.packet.payload = {std::byte{1}, std::byte{2}, std::byte{3}};
+    delivery.sent_at = netchaos::SimTime{0};
+    delivery.delivered_at = netchaos::SimTime{1};
+
+    bool threw = false;
+    try {
+        (void)netchaos::make_simulation_summary(
+            1, 1, 3, netchaos::FaultProfile{}, stats, {delivery});
     } catch (const std::invalid_argument&) {
         threw = true;
     }

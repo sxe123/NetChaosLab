@@ -102,12 +102,26 @@ SimulationSummary make_simulation_summary(
     std::vector<std::uint64_t> latencies;
     latencies.reserve(deliveries.size());
     long double total_nanoseconds = 0.0L;
+    std::uint64_t delivered_bytes = 0U;
 
     for (const auto& delivery : deliveries) {
+        const std::uint64_t packet_bytes =
+            static_cast<std::uint64_t>(delivery.packet.payload.size());
+        if (packet_bytes >
+            std::numeric_limits<std::uint64_t>::max() - delivered_bytes) {
+            throw std::invalid_argument("delivered byte total exceeds uint64 range");
+        }
+        delivered_bytes += packet_bytes;
+
         const std::uint64_t latency =
             latency_nanoseconds(delivery.delivered_at, delivery.sent_at);
         latencies.push_back(latency);
         total_nanoseconds += static_cast<long double>(latency);
+    }
+
+    if (delivered_bytes != stats.bytes_delivered) {
+        throw std::invalid_argument(
+            "delivered byte count does not match the delivery list");
     }
 
     std::sort(latencies.begin(), latencies.end());

@@ -18,9 +18,9 @@ Every record contains exactly these fields:
 | `destination` | unsigned 32-bit integer | Destination endpoint ID. |
 | `sequence` | unsigned 32-bit integer | Application sequence number. |
 | `payload_size` | non-negative integer | Payload length in bytes; the bytes themselves are not stored. |
-| `detail` | string | Short event-specific explanation. JSON escapes and Unicode surrogate pairs are decoded by the reader. |
+| `detail` | string | Short event-specific explanation. JSON escapes and Unicode surrogate pairs are decoded by the reader; raw text must be valid UTF-8. |
 
-The writer emits records in trace-callback order. Do not sort the file by timestamp: a delivery callback can be emitted after a later send callback while carrying an earlier virtual delivery timestamp. Record order and event timestamps are separate pieces of information.
+The reader rejects overlong encodings, isolated UTF-8 continuation bytes, encoded surrogate code points, truncated sequences, and code points above U+10FFFF. The writer validates all `detail` strings before writing any records, so it cannot emit malformed UTF-8 JSONL.\n\nThe writer emits records in trace-callback order. Do not sort the file by timestamp: a delivery callback can be emitted after a later send callback while carrying an earlier virtual delivery timestamp. Record order and event timestamps are separate pieces of information.
 
 ## CLI replay
 
