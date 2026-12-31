@@ -169,8 +169,29 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
     std::vector<netchaos::TraceEvent> grouped_trace;
     forward_trace.reserve(packet_count * 8U);
     grouped_trace.reserve(packet_count * 8U);
-    forward.set_trace_sink([&forward_trace](const netchaos::TraceEvent& event) {
+    std::size_t forward_trace_pending_bytes = 0U;
+    std::size_t forward_trace_peak_bytes = 0U;
+    bool forward_trace_bytes_valid = true;
+    forward.set_trace_sink([&](const netchaos::TraceEvent& event) {
         forward_trace.push_back(event);
+        if (event.kind == netchaos::TraceKind::queued ||
+            event.kind == netchaos::TraceKind::duplicated) {
+            if (event.payload_size >
+                std::numeric_limits<std::size_t>::max() -
+                    forward_trace_pending_bytes) {
+                forward_trace_bytes_valid = false;
+            } else {
+                forward_trace_pending_bytes += event.payload_size;
+            }
+            forward_trace_peak_bytes =
+                std::max(forward_trace_peak_bytes, forward_trace_pending_bytes);
+        } else if (event.kind == netchaos::TraceKind::delivered) {
+            if (event.payload_size > forward_trace_pending_bytes) {
+                forward_trace_bytes_valid = false;
+            } else {
+                forward_trace_pending_bytes -= event.payload_size;
+            }
+        }
     });
     grouped.set_trace_sink([&grouped_trace](const netchaos::TraceEvent& event) {
         grouped_trace.push_back(event);
@@ -202,6 +223,11 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
     require_stats_equal(forward_stats, grouped_stats);
     require(forward.pending() == 0U);
     require(grouped.pending() == 0U);
+    require(forward.pending_bytes() == 0U);
+    require(grouped.pending_bytes() == 0U);
+    require(forward_trace_bytes_valid);
+    require(forward_trace_pending_bytes == forward.pending_bytes());
+    require(forward_trace_peak_bytes == forward_stats.peak_pending_bytes);
     require(forward_stats.submitted == packet_count);
     require(forward_stats.bytes_submitted == offered_bytes);
 

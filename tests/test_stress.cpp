@@ -81,8 +81,29 @@ NC_TEST(seeded_long_impairment_runs_preserve_accounting_and_reproduce_exactly) {
         netchaos::VirtualNetwork second{profile, seed};
         std::vector<netchaos::TraceEvent> first_trace;
         std::vector<netchaos::TraceEvent> second_trace;
-        first.set_trace_sink([&first_trace](const auto& event) {
+        std::size_t first_trace_pending_bytes = 0U;
+        std::size_t first_trace_peak_bytes = 0U;
+        bool first_trace_bytes_valid = true;
+        first.set_trace_sink([&](const auto& event) {
             first_trace.push_back(event);
+            if (event.kind == netchaos::TraceKind::queued ||
+                event.kind == netchaos::TraceKind::duplicated) {
+                if (event.payload_size >
+                    std::numeric_limits<std::size_t>::max() -
+                        first_trace_pending_bytes) {
+                    first_trace_bytes_valid = false;
+                } else {
+                    first_trace_pending_bytes += event.payload_size;
+                }
+                first_trace_peak_bytes =
+                    std::max(first_trace_peak_bytes, first_trace_pending_bytes);
+            } else if (event.kind == netchaos::TraceKind::delivered) {
+                if (event.payload_size > first_trace_pending_bytes) {
+                    first_trace_bytes_valid = false;
+                } else {
+                    first_trace_pending_bytes -= event.payload_size;
+                }
+            }
         });
         second.set_trace_sink([&second_trace](const auto& event) {
             second_trace.push_back(event);
@@ -131,6 +152,11 @@ NC_TEST(seeded_long_impairment_runs_preserve_accounting_and_reproduce_exactly) {
         NC_CHECK(stats.bytes_submitted == offered_bytes);
         NC_CHECK(first.pending() == 0U);
         NC_CHECK(second.pending() == 0U);
+        NC_CHECK(first.pending_bytes() == 0U);
+        NC_CHECK(second.pending_bytes() == 0U);
+        NC_CHECK(first_trace_bytes_valid);
+        NC_CHECK(first_trace_pending_bytes == first.pending_bytes());
+        NC_CHECK(first_trace_peak_bytes == stats.peak_pending_bytes);
 
         std::array<std::uint64_t, 7> trace_counts{};
         for (const auto& event : first_trace) {
