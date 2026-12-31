@@ -434,6 +434,7 @@ int main(int argc, char** argv) {
                   << "  bytes offered: " << stats.bytes_submitted << "\n"
                   << "  bytes received: " << stats.bytes_delivered << "\n"
                   << "  peak pending: " << stats.peak_pending << "\n"
+                  << "  peak pending bytes: " << stats.peak_pending_bytes << "\n"
                   << "  latency avg: " << average_ms << " ms\n"
                   << "  latency p50: " << p50_ms << " ms\n"
                   << "  latency p95: " << p95_ms << " ms\n"

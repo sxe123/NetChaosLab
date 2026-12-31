@@ -270,7 +270,8 @@ void write_profile_json(std::ostream& output,
            << "\"bandwidth_bytes_per_second\":"
            << profile.bandwidth_bytes_per_second << ","
            << "\"max_packet_bytes\":" << profile.max_packet_bytes << ","
-           << "\"max_pending_packets\":" << profile.max_pending_packets
+           << "\"max_pending_packets\":" << profile.max_pending_packets << ","
+           << "\"max_pending_bytes\":" << profile.max_pending_bytes
            << "}";
 }
 
@@ -292,7 +293,8 @@ void write_packet_stats_json(std::ostream& output,
            << "\"loss_rate\":" << loss_rate << ","
            << "\"bytes_submitted\":" << stats.bytes_submitted << ","
            << "\"bytes_delivered\":" << stats.bytes_delivered << ","
-           << "\"peak_pending\":" << stats.peak_pending
+           << "\"peak_pending\":" << stats.peak_pending << ","
+           << "\"peak_pending_bytes\":" << stats.peak_pending_bytes
            << "}";
 }
 
