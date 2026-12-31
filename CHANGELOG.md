@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Extend the optional benchmark with a 64-route EndpointNetwork topology to measure multi-link delivery merging.
 - Merge per-route delivery queues with a deterministic k-way heap instead of globally sorting every ready packet.
 - Move packet payloads into the delivery scheduler on the common non-duplicate path; copy only when a duplicate is actually selected.
 - Execute the endpoint example from CTest and validate its generated route-summary JSON, schema version, and deterministic route order.

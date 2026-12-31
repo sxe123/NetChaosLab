@@ -1,3 +1,4 @@
+#include "netchaos/endpoint_network.hpp"
 #include "netchaos/virtual_network.hpp"
 
 #include <algorithm>
@@ -153,6 +154,124 @@ double median(std::vector<std::int64_t> values) {
             static_cast<double>(values[middle])) / 2.0;
 }
 
+Measurement measure_endpoint_grid(const Options& options,
+                                 std::uint64_t seed) {
+    constexpr std::size_t endpoints_per_side = 8U;
+    netchaos::FaultProfile profile;
+    profile.base_latency = netchaos::SimTime{0};
+    profile.jitter = netchaos::SimTime{0};
+    profile.reorder_delay = netchaos::SimTime{0};
+    profile.max_packet_bytes = options.payload_bytes;
+
+    netchaos::EndpointNetwork network{profile, seed};
+    for (std::size_t source_index = 0U;
+         source_index < endpoints_per_side; ++source_index) {
+        for (std::size_t destination_index = 0U;
+             destination_index < endpoints_per_side; ++destination_index) {
+            const auto source =
+                static_cast<netchaos::EndpointId>(source_index + 1U);
+            const auto destination =
+                static_cast<netchaos::EndpointId>(destination_index + 100U);
+            network.set_link_profile(source, destination, profile);
+        }
+    }
+
+    const std::vector<std::byte> payload(
+        options.payload_bytes, std::byte{0x5A});
+    const auto expected_bytes =
+        options.packets * static_cast<std::uint64_t>(options.payload_bytes);
+    constexpr std::int64_t packet_interval_ns = 1'000'000;
+
+    const auto start = std::chrono::steady_clock::now();
+    for (std::uint64_t i = 0U; i < options.packets; ++i) {
+        const std::size_t route =
+            static_cast<std::size_t>(i % (endpoints_per_side * endpoints_per_side));
+        const auto source = static_cast<netchaos::EndpointId>(
+            1U + route / endpoints_per_side);
+        const auto destination = static_cast<netchaos::EndpointId>(
+            100U + route % endpoints_per_side);
+
+        netchaos::Packet packet;
+        packet.id = i + 1U;
+        packet.source = source;
+        packet.destination = destination;
+        packet.sequence = static_cast<std::uint32_t>(i);
+        packet.payload = payload;
+        (void)network.send(
+            std::move(packet),
+            netchaos::SimTime{
+                static_cast<std::int64_t>(i) * packet_interval_ns});
+    }
+
+    const auto deliveries = network.receive_ready(netchaos::SimTime::max());
+    const auto stop = std::chrono::steady_clock::now();
+    const auto elapsed =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count();
+
+    const auto stats = network.stats();
+    if (stats.submitted != options.packets || stats.rejected != 0U ||
+        stats.dropped != 0U || stats.duplicated != 0U ||
+        stats.delivered != options.packets ||
+        deliveries.size() != options.packets || network.pending() != 0U ||
+        stats.bytes_submitted != expected_bytes ||
+        stats.bytes_delivered != expected_bytes) {
+        throw std::logic_error(
+            "endpoint benchmark violated packet accounting invariants");
+    }
+
+    for (std::size_t i = 1U; i < deliveries.size(); ++i) {
+        if (deliveries[i - 1U].delivered_at > deliveries[i].delivered_at) {
+            throw std::logic_error(
+                "endpoint benchmark returned deliveries out of order");
+        }
+    }
+
+    return Measurement{
+        elapsed,
+        stats.delivered,
+        stats.bytes_delivered
+    };
+}
+
+void run_endpoint_case(const Options& options) {
+    // Warm up topology creation and the multi-route delivery merge.
+    (void)measure_endpoint_grid(options, options.seed);
+
+    std::vector<std::int64_t> durations;
+    durations.reserve(options.repetitions);
+    Measurement last{};
+
+    for (std::uint32_t repetition = 0U; repetition < options.repetitions;
+         ++repetition) {
+        last = measure_endpoint_grid(options, options.seed);
+        durations.push_back(last.elapsed_ns);
+    }
+
+    const double median_ns = median(durations);
+    const double packets_per_second =
+        median_ns > 0.0
+            ? static_cast<double>(options.packets) * 1e9 / median_ns
+            : 0.0;
+    const double mib_per_second =
+        median_ns > 0.0
+            ? static_cast<double>(options.packets) *
+                  static_cast<double>(options.payload_bytes) * 1e9 /
+                  median_ns / (1024.0 * 1024.0)
+            : 0.0;
+
+    std::cout << "endpoint_grid_64_routes,"
+              << options.packets << ','
+              << options.payload_bytes << ','
+              << options.repetitions << ','
+              << static_cast<double>(*std::min_element(
+                     durations.begin(), durations.end())) / 1e6 << ','
+              << median_ns / 1e6 << ','
+              << packets_per_second << ','
+              << mib_per_second << ','
+              << last.delivered << ','
+              << last.bytes_delivered << '\\n';
+}
+
 void run_case(const Case& test_case, const Options& options) {
     // One untimed pass reduces first-run effects in the measured samples.
     (void)measure(test_case, options, options.seed);
@@ -270,6 +389,7 @@ int main(int argc, char** argv) {
         for (const auto& test_case : cases) {
             run_case(test_case, options);
         }
+        run_endpoint_case(options);
     } catch (const std::exception& error) {
         std::cerr << "benchmark error: " << error.what() << '\n';
         return 1;
