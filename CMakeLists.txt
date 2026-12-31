@@ -44,8 +44,9 @@ configure_package_config_file(cmake/NetChaosLabConfig.cmake.in ${CMAKE_CURRENT_B
 write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/NetChaosLabConfigVersion.cmake VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion)
 
 if(NETCHAOS_BUILD_FUZZERS)
- if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  message(FATAL_ERROR "NETCHAOS_BUILD_FUZZERS requires Clang with libFuzzer support")
+ if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR
+    CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+  message(FATAL_ERROR "NETCHAOS_BUILD_FUZZERS requires upstream Clang with libFuzzer support (not clang-cl or AppleClang)")
  endif()
  target_compile_options(netchaos PRIVATE
   -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)

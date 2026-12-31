@@ -4,7 +4,7 @@ NetChaosLab includes an optional libFuzzer target for the strict JSONL trace rea
 
 ## Requirements
 
-- Clang with libFuzzer support.
+- Upstream LLVM Clang (not AppleClang or clang-cl) with libFuzzer support.
 - AddressSanitizer and UndefinedBehaviorSanitizer support in that toolchain.
 
 ## Build
