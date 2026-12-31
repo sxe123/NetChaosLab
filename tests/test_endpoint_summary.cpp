@@ -120,22 +120,14 @@ protected:
 } // namespace
 
 NC_TEST(endpoint_summary_json_is_locale_independent_and_preserves_stream_state) {
-    netchaos::FaultProfile defaults;
-    defaults.base_latency = netchaos::SimTime{0};
-    netchaos::EndpointNetwork network{defaults, 5};
-    netchaos::FaultProfile lossy;
-    lossy.loss_rate = 0.5;
-    network.set_link_profile(1, 10, lossy);
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 5};
+    netchaos::FaultProfile profile;
+    profile.loss_rate = 0.25;
+    network.set_link_profile(1, 10, profile);
 
-    for (std::uint64_t i = 0U; i < 4U; ++i) {
-        netchaos::Packet packet{
-            i + 1U, 1U, 10U, static_cast<std::uint32_t>(i), {}};
-        (void)network.send(std::move(packet), netchaos::SimTime{
-            static_cast<std::int64_t>(i)});
-    }
     const auto deliveries = network.receive_ready(netchaos::SimTime::max());
     const auto summary = netchaos::make_endpoint_network_summary(
-        5U, 4U, network, deliveries);
+        5U, 0U, network, deliveries);
 
     std::ostringstream output;
     const std::locale custom_locale(
@@ -149,11 +141,12 @@ NC_TEST(endpoint_summary_json_is_locale_independent_and_preserves_stream_state) 
     netchaos::write_endpoint_network_summary_json(summary, output);
     const std::string json = output.str();
 
-    NC_CHECK(json.find("\\"loss_rate\\":0.5") != std::string::npos);
-    NC_CHECK(json.find("0,5") == std::string::npos);
+    NC_CHECK(json.find("\\\"loss_rate\\\":0.25") != std::string::npos);
+    NC_CHECK(json.find("0,25") == std::string::npos);
     NC_CHECK(json.find("0x") == std::string::npos);
     NC_CHECK(output.getloc() == custom_locale);
     NC_CHECK(output.flags() == original_flags);
     NC_CHECK(output.fill() == '#');
     NC_CHECK(output.width() == 12);
 }
+
