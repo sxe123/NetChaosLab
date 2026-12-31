@@ -1,17 +1,17 @@
 # Continuous integration
 
-The `CI` workflow validates pull requests and the main branch without running three hosted jobs for every small feature-branch update.
+The `CI` workflow avoids starting a new hosted run for each commit pushed to a feature branch.
 
 ## Trigger and platform policy
 
 | Event | Platforms |
 | --- | --- |
 | Pull request targeting `main` | Ubuntu |
-| Push to `main` | Ubuntu, Windows, and macOS |
 | Manual `workflow_dispatch` | Ubuntu, Windows, and macOS |
-| Documentation-only change | No CI run |
+| Push to any branch | No automatic CI run |
+| Documentation-only pull request | No CI run |
 
-Feature-branch pushes do not start CI by themselves. Open or update a pull request targeting `main` to run the Ubuntu check. The merge commit on `main` runs the full platform matrix. A manual run from the Actions tab also runs the full matrix.
+Feature-branch pushes and merge commits do not start CI by themselves. Open or update a pull request targeting `main` to run the Ubuntu check. After a merge, use **Actions → CI → Run workflow** and select `main` when a full three-platform validation is required.
 
 A concurrency group cancels an older in-progress run when a newer run for the same pull request or branch arrives. This avoids spending runner time on an obsolete commit.
 

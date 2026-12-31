@@ -161,3 +161,29 @@ NC_TEST(maximum_reorder_delay_does_not_overflow_integer_conversion) {
     NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
     NC_CHECK(network.receive_ready(netchaos::SimTime::max()).size() == 1);
 }
+
+NC_TEST(queue_trace_keeps_packet_metadata_without_copying_packet_payloads) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = std::chrono::milliseconds{5};
+    netchaos::VirtualNetwork network{profile, 19};
+    std::vector<netchaos::TraceEvent> events;
+    network.set_trace_sink([&events](const netchaos::TraceEvent& event) {
+        events.push_back(event);
+    });
+
+    netchaos::Packet packet{
+        77, 10, 20, 3,
+        {std::byte{0x01}, std::byte{0x02}, std::byte{0x03}}
+    };
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime{11}));
+    NC_CHECK(events.size() == 2U);
+    NC_CHECK(events[0].kind == netchaos::TraceKind::submitted);
+    NC_CHECK(events[1].kind == netchaos::TraceKind::queued);
+    NC_CHECK(events[1].time == netchaos::SimTime{11});
+    NC_CHECK(events[1].packet_id == 77U);
+    NC_CHECK(events[1].source == 10U);
+    NC_CHECK(events[1].destination == 20U);
+    NC_CHECK(events[1].sequence == 3U);
+    NC_CHECK(events[1].payload_size == 3U);
+    NC_CHECK(events[1].detail == "scheduled for delivery");
+}

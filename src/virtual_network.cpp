@@ -114,12 +114,23 @@ void VirtualNetwork::queue_packet(Packet packet, SimTime now, SimTime extra_dela
     }
 
     const SimTime due = add_saturated(add_saturated(start, tx), delay);
-    const Packet snapshot = packet;
-    events_.push(Event{due, next_event_order_++, std::move(packet), now});
+    const TraceKind trace_kind =
+        duplicate_copy ? TraceKind::duplicated : TraceKind::queued;
+    const std::uint64_t packet_id = packet.id;
+    const EndpointId source = packet.source;
+    const EndpointId destination = packet.destination;
+    const std::uint32_t sequence = packet.sequence;
+    const std::size_t payload_size = packet.payload.size();
 
+    events_.push(Event{due, next_event_order_++, std::move(packet), now});
     stats_.peak_pending = std::max(stats_.peak_pending, events_.size());
-    emit(duplicate_copy ? TraceKind::duplicated : TraceKind::queued, now, snapshot,
-         duplicate_copy ? "duplicate scheduled" : "scheduled for delivery");
+
+    if (trace_sink_) {
+        trace_sink_(TraceEvent{
+            trace_kind, now, packet_id, source, destination, sequence,
+            payload_size,
+            duplicate_copy ? "duplicate scheduled" : "scheduled for delivery"});
+    }
 }
 
 bool VirtualNetwork::send(Packet packet, SimTime now) {

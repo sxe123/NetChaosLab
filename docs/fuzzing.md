@@ -1,0 +1,47 @@
+# Parser fuzzing
+
+NetChaosLab includes optional libFuzzer targets for the strict JSONL trace reader and numeric scenario parser. They are disabled by default and add no dependency to normal builds.
+
+## Requirements
+
+- Upstream LLVM Clang (not AppleClang or clang-cl) with libFuzzer support.
+- AddressSanitizer and UndefinedBehaviorSanitizer support in that toolchain.
+
+## Build
+
+```bash
+cmake -S . -B build-fuzz \
+  -DCMAKE_CXX_COMPILER=clang++ \
+  -DNETCHAOS_BUILD_TESTS=OFF \
+  -DNETCHAOS_BUILD_CLI=OFF \
+  -DNETCHAOS_BUILD_EXAMPLES=OFF \
+  -DNETCHAOS_BUILD_FUZZERS=ON
+cmake --build build-fuzz --target netchaos-fuzz-trace netchaos-fuzz-scenario
+```
+
+## Run with the checked-in seed corpus
+
+```bash
+./build-fuzz/netchaos-fuzz-trace fuzz/corpus/trace \
+  -max_len=1048576 \
+  -max_total_time=300 \
+  -print_final_stats=1
+```
+
+The harness feeds arbitrary bytes to `read_jsonl(std::istream&)`. The reader itself enforces its 64 MiB file, 1 MiB line, and 1,000,000 event limits. The harness skips inputs above the file limit to avoid wasting cycles on inputs the reader must reject.
+
+A reproducible crash can be minimized by libFuzzer and replayed by passing the generated artifact path to the same executable. Keep minimized regression inputs in the corpus and add a focused unit test when a finding exposes a specific parser invariant.
+
+Fuzzing is not a proof of parser correctness. Record the compiler version, command line, duration, corpus revision, and sanitizer output when reporting a campaign.
+
+
+## Scenario parser
+
+The scenario harness feeds arbitrary bytes to `parse_scenario_json()`; input is limited to 1 MiB before parsing. The scenario file reader applies the same limit while reading from disk, including when the filesystem size query is unavailable.
+
+```bash
+./build-fuzz/netchaos-fuzz-scenario fuzz/corpus/scenario \
+  -max_len=1048576 \
+  -max_total_time=300 \
+  -print_final_stats=1
+```

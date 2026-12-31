@@ -1,7 +1,18 @@
 # Changelog
 
 ## Unreleased
-- Reduce CI noise: run Ubuntu on pull requests, run the full OS matrix on main pushes/manual dispatch, ignore documentation-only changes, and cancel superseded runs.
+- Remove redundant packet-payload copies when emitting queued/duplicate trace metadata.
+- Validate summary objects before opening output files so invalid reports cannot truncate existing data.
+- Parse CLI probabilities with locale-independent decimal rules and reject non-finite or out-of-range values before simulation.
+- Reject CLI output paths that alias each other or overwrite the input scenario, including normalized relative paths and symlinks.
+- Publish the numeric scenario-file JSON Schema and propagate sanitizer runtimes to all consumers in fuzz builds.
+- Add a localhost-only UDP loopback socket adapter for real datagram and packet-codec integration tests.
+- Reject invalid UTF-8 in JSONL trace strings and validate delivered-byte totals in machine-readable summaries.
+- Add an optional dependency-free benchmark executable with warm-up, repeated median measurements, and environment metadata.
+- Add optional Clang/libFuzzer targets and seed corpora for the bounded JSONL trace and scenario parsers; validate scenario UTF-8 and bound file reads.
+- Publish a JSON Schema contract for summary reports and add seeded long-run accounting/reproducibility stress tests.
+- Add a versioned JSON simulation report API and CLI output with packet counters, fault-profile metadata, and latency percentiles.
+- Reduce CI noise: run Ubuntu on pull requests and the full OS matrix only by manual dispatch; disable automatic push runs, ignore documentation-only PRs, and cancel superseded runs.
 - Add strict, bounded JSONL trace reading and deterministic event-stream replay through the C++ API and CLI.
 - Add trace replay summaries, canonical output copies, and verbose JSONL playback.
 - Add `EndpointNetwork` for independent per-endpoint, per-direction fault profiles and deterministic route-local random streams.

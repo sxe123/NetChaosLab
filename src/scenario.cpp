@@ -1,10 +1,10 @@
 #include "netchaos/scenario.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <chrono>
 #include <cmath>
 #include <fstream>
-#include <iterator>
 #include <limits>
 #include <locale>
 #include <sstream>
@@ -16,6 +16,45 @@
 
 namespace netchaos {
 namespace {
+
+constexpr std::size_t max_scenario_json_bytes = 1024U * 1024U;
+
+bool is_valid_utf8(std::string_view text) noexcept {
+    std::size_t position = 0;
+    while (position < text.size()) {
+        const auto first = static_cast<unsigned char>(text[position]);
+        if (first <= 0x7FU) {
+            ++position;
+            continue;
+        }
+        std::size_t sequence_length = 0;
+        if (first >= 0xC2U && first <= 0xDFU) {
+            sequence_length = 2U;
+        } else if (first >= 0xE0U && first <= 0xEFU) {
+            sequence_length = 3U;
+        } else if (first >= 0xF0U && first <= 0xF4U) {
+            sequence_length = 4U;
+        } else {
+            return false;
+        }
+        if (sequence_length > text.size() - position) {
+            return false;
+        }
+        const auto second = static_cast<unsigned char>(text[position + 1U]);
+        if ((second & 0xC0U) != 0x80U) return false;
+        if ((first == 0xE0U && second < 0xA0U) ||
+            (first == 0xEDU && second > 0x9FU) ||
+            (first == 0xF0U && second < 0x90U) ||
+            (first == 0xF4U && second > 0x8FU)) return false;
+        for (std::size_t offset = 2U; offset < sequence_length; ++offset) {
+            const auto continuation = static_cast<unsigned char>(
+                text[position + offset]);
+            if ((continuation & 0xC0U) != 0x80U) return false;
+        }
+        position += sequence_length;
+    }
+    return true;
+}
 
 class JsonScenarioParser {
 public:
@@ -135,6 +174,9 @@ private:
                 static_cast<unsigned char>(input_[position_++]);
 
             if (ch == static_cast<unsigned char>('"')) {
+                if (!is_valid_utf8(output)) {
+                    fail("field name contains invalid UTF-8");
+                }
                 return output;
             }
             if (ch < 0x20U) {
@@ -291,7 +333,7 @@ std::uint64_t parse_milliseconds(const std::string& value, const char* field) {
 } // namespace
 
 Scenario parse_scenario_json(std::string_view json) {
-    if (json.size() > 1024U * 1024U) {
+    if (json.size() > max_scenario_json_bytes) {
         throw std::invalid_argument("scenario JSON exceeds the 1 MiB size limit");
     }
 
@@ -368,10 +410,30 @@ Scenario read_scenario_json(const std::filesystem::path& path) {
         throw std::runtime_error("cannot open scenario file: " + path.string());
     }
 
-    const std::string contents{std::istreambuf_iterator<char>{input},
-                               std::istreambuf_iterator<char>{}};
-    if (!input.good() && !input.eof()) {
-        throw std::runtime_error("failed while reading scenario file: " + path.string());
+    std::string contents;
+    contents.reserve(!error ? static_cast<std::size_t>(size) : 4096U);
+    char buffer[8192];
+    for (;;) {
+        const std::size_t remaining =
+            max_scenario_json_bytes + 1U - contents.size();
+        const std::size_t request = std::min(sizeof(buffer), remaining);
+        input.read(buffer, static_cast<std::streamsize>(request));
+        const std::streamsize bytes_read = input.gcount();
+        if (bytes_read > 0) {
+            contents.append(buffer, static_cast<std::size_t>(bytes_read));
+        }
+        if (contents.size() > max_scenario_json_bytes) {
+            throw std::invalid_argument("scenario file exceeds the 1 MiB size limit");
+        }
+        if (input.bad()) {
+            throw std::runtime_error("failed while reading scenario file: " + path.string());
+        }
+        if (input.eof()) {
+            break;
+        }
+        if (input.fail()) {
+            throw std::runtime_error("failed while reading scenario file: " + path.string());
+        }
     }
     return parse_scenario_json(contents);
 }
