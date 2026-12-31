@@ -125,15 +125,9 @@ UdpLoopbackSocket::UdpLoopbackSocket()
         address.sin_port = htons(0);
         address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
-#ifdef _WIN32
-        const int bind_result = ::bind(
-            socket_handle, reinterpret_cast<const sockaddr*>(&address),
-            static_cast<int>(sizeof(address)));
-#else
         const int bind_result = ::bind(
             socket_handle, reinterpret_cast<const sockaddr*>(&address),
             static_cast<SocketLength>(sizeof(address)));
-#endif
         if (socket_failed(bind_result)) {
             throw std::runtime_error(socket_error_message("bind"));
         }
@@ -141,15 +135,9 @@ UdpLoopbackSocket::UdpLoopbackSocket()
         sockaddr_in bound_address{};
         SocketLength address_length =
             static_cast<SocketLength>(sizeof(bound_address));
-#ifdef _WIN32
         const int name_result = ::getsockname(
             socket_handle, reinterpret_cast<sockaddr*>(&bound_address),
             &address_length);
-#else
-        const int name_result = ::getsockname(
-            socket_handle, reinterpret_cast<sockaddr*>(&bound_address),
-            &address_length);
-#endif
         if (socket_failed(name_result)) {
             throw std::runtime_error(socket_error_message("getsockname"));
         }

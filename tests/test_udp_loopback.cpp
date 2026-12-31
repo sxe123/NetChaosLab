@@ -119,6 +119,9 @@ NC_TEST(udp_loopback_socket_move_transfers_ownership_exactly_once) {
     NC_CHECK(moved.local_port() == 0U);
     NC_CHECK(replacement.local_port() == original_port);
 
+    replacement = std::move(replacement);
+    NC_CHECK(replacement.local_port() == original_port);
+
     const std::vector<std::byte> payload{std::byte{0x42}};
     replacement.send_to(receiver.local_port(), payload);
     const auto datagram = receiver.receive_for(std::chrono::seconds{1});
