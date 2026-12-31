@@ -52,7 +52,8 @@
             "loss_burst_enter_rate",
             "loss_burst_exit_rate",
             "loss_burst_rate",
-            "max_pending_packets"
+            "max_pending_packets",
+            "max_pending_bytes"
           ],
           "properties": {
             "loss_rate": {
@@ -114,6 +115,11 @@
               "type": "integer",
               "minimum": 0,
               "description": "Zero means unlimited; otherwise limits queued packet copies on this link."
+            },
+            "max_pending_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Zero means unlimited; otherwise caps total queued payload bytes on this link."
             }
           }
         }
@@ -136,7 +142,8 @@
         "peak_pending",
         "burst_dropped",
         "queue_dropped",
-        "duplicate_queue_dropped"
+        "duplicate_queue_dropped",
+        "peak_pending_bytes"
       ],
       "properties": {
         "submitted": {
@@ -193,6 +200,10 @@
           "minimum": 0
         },
         "duplicate_queue_dropped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "peak_pending_bytes": {
           "type": "integer",
           "minimum": 0
         }

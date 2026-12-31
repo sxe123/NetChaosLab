@@ -241,7 +241,8 @@ void validate_endpoint_summary(const EndpointNetworkSummary& summary) {
         }
         first_route = false;
         previous = key;
-        if (route.stats.peak_pending > summary.stats.peak_pending) {
+        if (route.stats.peak_pending > summary.stats.peak_pending ||
+            route.stats.peak_pending_bytes > summary.stats.peak_pending_bytes) {
             throw std::invalid_argument(
                 "route peak pending count exceeds network peak pending count");
         }

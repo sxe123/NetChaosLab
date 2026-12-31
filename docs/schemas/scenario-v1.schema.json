@@ -80,7 +80,7 @@
     "bandwidth_kib": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 18014398509481983,
+      "maximum": 18014398509481984,
       "default": 0,
       "description": "KiB per second. Conversion to bytes per second must fit uint64."
     },
@@ -108,6 +108,13 @@
       "maximum": 18446744073709551615,
       "default": 0,
       "description": "Maximum queued packet copies per directed link; zero means unlimited. Must fit the platform size_t type."
+    },
+    "max_pending_bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 0,
+      "description": "Maximum total queued payload bytes per directed link; zero means unlimited. Must fit the platform size_t type."
     }
   }
 }
