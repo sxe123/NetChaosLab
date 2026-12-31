@@ -1,9 +1,11 @@
-#include "netchaos/endpoint_network.hpp"
+#include "netchaos/endpoint_summary.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <sstream>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -250,6 +252,25 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
             static_cast<std::uint64_t>(left.packet.payload.size());
     }
     require(forward_stats.bytes_delivered == delivered_bytes);
+
+    const auto forward_summary = netchaos::make_endpoint_network_summary(
+        seed, static_cast<std::uint64_t>(packet_count), forward,
+        forward_deliveries);
+    const auto grouped_summary = netchaos::make_endpoint_network_summary(
+        seed, static_cast<std::uint64_t>(packet_count), grouped,
+        grouped_deliveries);
+    require(forward_summary.routes.size() == route_count);
+    require(grouped_summary.routes.size() == route_count);
+    require(forward_summary.stats.submitted == grouped_summary.stats.submitted);
+    require(forward_summary.stats.delivered == grouped_summary.stats.delivered);
+
+    std::ostringstream forward_report;
+    std::ostringstream grouped_report;
+    netchaos::write_endpoint_network_summary_json(
+        forward_summary, forward_report);
+    netchaos::write_endpoint_network_summary_json(
+        grouped_summary, grouped_report);
+    require(forward_report.str() == grouped_report.str());
 
     const auto snapshots = forward.link_snapshots();
     require(snapshots.size() == route_count);
