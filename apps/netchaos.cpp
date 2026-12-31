@@ -34,6 +34,29 @@ struct ReplayOptions {
     bool verbose{false};
 };
 
+bool same_output_destination(const std::filesystem::path& left,
+                             const std::filesystem::path& right) {
+    std::error_code left_error;
+    std::error_code right_error;
+    const auto left_canonical =
+        std::filesystem::weakly_canonical(left, left_error);
+    const auto right_canonical =
+        std::filesystem::weakly_canonical(right, right_error);
+    if (!left_error && !right_error) {
+        return left_canonical == right_canonical;
+    }
+
+    left_error.clear();
+    right_error.clear();
+    const auto left_absolute = std::filesystem::absolute(left, left_error);
+    const auto right_absolute = std::filesystem::absolute(right, right_error);
+    if (!left_error && !right_error) {
+        return left_absolute.lexically_normal() ==
+               right_absolute.lexically_normal();
+    }
+    return left.lexically_normal() == right.lexically_normal();
+}
+
 template <class T>
 bool parse_integer(std::string_view text, T& value) {
     const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
@@ -314,8 +337,18 @@ int main(int argc, char** argv) {
     }
 
     if (options.trace_path && options.summary_json_path &&
-        *options.trace_path == *options.summary_json_path) {
-        std::cerr << "trace and summary outputs must use different paths\n";
+        same_output_destination(*options.trace_path, *options.summary_json_path)) {
+        std::cerr << "trace and summary outputs must use different files\\n";
+        return 2;
+    }
+    if (scenario_path && options.trace_path &&
+        same_output_destination(*scenario_path, *options.trace_path)) {
+        std::cerr << "trace output must not overwrite the input scenario\\n";
+        return 2;
+    }
+    if (scenario_path && options.summary_json_path &&
+        same_output_destination(*scenario_path, *options.summary_json_path)) {
+        std::cerr << "summary output must not overwrite the input scenario\\n";
         return 2;
     }
 
