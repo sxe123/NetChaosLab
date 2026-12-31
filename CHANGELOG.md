@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Document simulator state/accounting fuzz coverage alongside trace and scenario parser campaigns.
 - Add cross-platform CLI integration tests for JSON summary output, scenario overrides, loss-only null latency fields, and safe output-path handling.
 - Fuzz the VirtualNetwork send/delivery lifecycle with accounting, trace-count, delivery-order, byte-total, and queue-drain invariants.
 - Move packet events out of the delivery heap instead of copying payload buffers on every receive.
