@@ -159,7 +159,7 @@ int main() {
 }
 ```
 
-Unconfigured endpoint pairs use the constructor's default profile. Each direction is a separate link, and its bandwidth limit is independent. Call `link_snapshots()` to retrieve detached per-route profiles and counters in endpoint order for diagnostics. Configure a route before its first packet; use `reset()` to discard queued traffic and reconfigure the topology. The CLI remains a single-link runner; `EndpointNetwork` is currently available through the C++ library API.
+Unconfigured endpoint pairs use the constructor's default profile. Each direction is a separate link, and its bandwidth limit is independent. Call `link_snapshots()` to retrieve detached per-route profiles and counters in endpoint order for diagnostics. Each returned snapshot is a value copy, so it remains unchanged after the network is reset. Configure a route before its first packet; use `reset()` to discard queued traffic and reconfigure the topology. The CLI remains a single-link runner; `EndpointNetwork` is currently available through the C++ library API.
 
 ## Test real UDP packet codecs
 

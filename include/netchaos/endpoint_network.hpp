@@ -12,9 +12,7 @@
 
 namespace netchaos {
 
-// A deterministic collection of independent, one-way endpoint links.
-// Each (source, destination) pair owns its own fault profile, RNG stream,
-// delivery queue, and bandwidth shaper.
+// A detached copy of one route's configuration and counters.
 struct EndpointLinkSnapshot {
     EndpointId source{};
     EndpointId destination{};
@@ -22,6 +20,9 @@ struct EndpointLinkSnapshot {
     NetworkStats stats{};
 };
 
+// A deterministic collection of independent, one-way endpoint links.
+// Each (source, destination) pair owns its own fault profile, RNG stream,
+// delivery queue, and bandwidth shaper.
 class EndpointNetwork {
 public:
     using TraceSink = VirtualNetwork::TraceSink;
