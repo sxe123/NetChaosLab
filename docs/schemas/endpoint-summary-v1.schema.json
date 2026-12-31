@@ -154,12 +154,14 @@
         "max_pending_packets": {
           "type": "integer",
           "minimum": 0,
-          "description": "Zero means unlimited; otherwise limits queued packet copies on this directed route."
+          "description": "Zero means unlimited; otherwise limits queued packet copies on this directed route.",
+          "maximum": 18446744073709551615
         },
         "max_pending_bytes": {
           "type": "integer",
           "minimum": 0,
-          "description": "Zero means unlimited; otherwise caps total queued payload bytes on this directed route."
+          "description": "Zero means unlimited; otherwise caps total queued payload bytes on this directed route.",
+          "maximum": 18446744073709551615
         }
       }
     },
@@ -227,7 +229,8 @@
         },
         "peak_pending": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 18446744073709551615
         },
         "burst_dropped": {
           "type": "integer",
@@ -243,7 +246,8 @@
         },
         "peak_pending_bytes": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 18446744073709551615
         }
       }
     },
