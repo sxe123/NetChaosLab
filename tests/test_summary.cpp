@@ -328,3 +328,23 @@ NC_TEST(summary_rejects_invalid_burst_loss_profile_probabilities) {
     }
     NC_CHECK(threw);
 }
+
+NC_TEST(summary_json_includes_gilbert_elliott_profile_settings) {
+    netchaos::FaultProfile profile;
+    profile.loss_burst_enter_rate = 0.2;
+    profile.loss_burst_exit_rate = 0.4;
+    profile.loss_burst_rate = 0.9;
+
+    const auto summary = netchaos::make_simulation_summary(
+        1U, 0U, 0U, profile, netchaos::NetworkStats{}, {});
+    std::ostringstream output;
+    netchaos::write_summary_json(summary, output);
+    const std::string json = output.str();
+
+    NC_CHECK(json.find("\"loss_burst_enter_rate\": 0.20000000000000001") != std::string::npos ||
+             json.find("\"loss_burst_enter_rate\": 0.2") != std::string::npos);
+    NC_CHECK(json.find("\"loss_burst_exit_rate\": 0.40000000000000002") != std::string::npos ||
+             json.find("\"loss_burst_exit_rate\": 0.4") != std::string::npos);
+    NC_CHECK(json.find("\"loss_burst_rate\": 0.90000000000000002") != std::string::npos ||
+             json.find("\"loss_burst_rate\": 0.9") != std::string::npos);
+}

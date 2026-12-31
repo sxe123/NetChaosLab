@@ -229,3 +229,39 @@ NC_TEST(endpoint_summary_writer_rejects_invalid_burst_profile_probability) {
     }
     NC_CHECK(threw);
 }
+
+NC_TEST(endpoint_summary_json_includes_route_burst_loss_profile_settings) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 3U};
+    netchaos::FaultProfile route_profile;
+    route_profile.loss_burst_enter_rate = 0.2;
+    route_profile.loss_burst_exit_rate = 0.4;
+    route_profile.loss_burst_rate = 0.9;
+    network.set_link_profile(7U, 8U, route_profile);
+
+    const auto summary = netchaos::make_endpoint_network_summary(
+        3U, 0U, network, {});
+    std::ostringstream output;
+    netchaos::write_endpoint_network_summary_json(summary, output);
+    const std::string json = output.str();
+
+    NC_CHECK(json.find("\"loss_burst_enter_rate\":0.2") != std::string::npos);
+    NC_CHECK(json.find("\"loss_burst_exit_rate\":0.4") != std::string::npos);
+    NC_CHECK(json.find("\"loss_burst_rate\":0.9") != std::string::npos);
+}
+
+NC_TEST(endpoint_summary_writer_rejects_invalid_burst_profile_probability) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 2U};
+    netchaos::FaultProfile route_profile;
+    network.set_link_profile(1U, 2U, route_profile);
+    auto summary = netchaos::make_endpoint_network_summary(2U, 0U, network, {});
+    summary.routes.front().profile.loss_burst_rate = 1.5;
+
+    bool threw = false;
+    try {
+        std::ostringstream output;
+        netchaos::write_endpoint_network_summary_json(summary, output);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw);
+}
