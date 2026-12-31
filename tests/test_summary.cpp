@@ -357,3 +357,41 @@ NC_TEST(summary_json_reports_the_burst_dropped_packet_counter) {
     netchaos::write_summary_json(summary, output);
     NC_CHECK(output.str().find("\"burst_dropped\": 0") != std::string::npos);
 }
+
+NC_TEST(summary_json_reports_queue_overflow_and_duplicate_copy_counters) {
+    netchaos::NetworkStats stats;
+    stats.submitted = 1U;
+    stats.delivered = 1U;
+    stats.queue_dropped = 1U;
+    stats.duplicate_queue_dropped = 1U;
+
+    netchaos::Delivery delivery;
+    delivery.packet.id = 1U;
+    delivery.sent_at = netchaos::SimTime{0};
+    delivery.delivered_at = netchaos::SimTime{40};
+
+    const auto summary = netchaos::make_simulation_summary(
+        1U, 1U, 0U, netchaos::FaultProfile{}, stats, {delivery});
+    std::ostringstream output;
+    netchaos::write_summary_json(summary, output);
+    const std::string json = output.str();
+
+    NC_CHECK(json.find("\"max_pending_packets\": 0") != std::string::npos);
+    NC_CHECK(json.find("\"queue_dropped\": 1") != std::string::npos);
+    NC_CHECK(json.find("\"duplicate_queue_dropped\": 1") != std::string::npos);
+    NC_CHECK(json.find("\"dropped\": 0") != std::string::npos);
+}
+
+NC_TEST(summary_rejects_inconsistent_duplicate_queue_drop_counter) {
+    netchaos::NetworkStats stats;
+    stats.duplicate_queue_dropped = 1U;
+
+    bool threw = false;
+    try {
+        (void)netchaos::make_simulation_summary(
+            1U, 0U, 0U, netchaos::FaultProfile{}, stats, {});
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw);
+}

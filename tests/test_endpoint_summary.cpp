@@ -315,3 +315,37 @@ NC_TEST(endpoint_summary_json_reports_aggregate_and_route_burst_drop_counters) {
 
     NC_CHECK(json.find("\"burst_dropped\":2") != std::string::npos);
 }
+
+NC_TEST(endpoint_summary_aggregates_queue_drop_counters_and_keeps_loss_rate_packet_based) {
+    netchaos::FaultProfile defaults;
+    defaults.base_latency = netchaos::SimTime{0};
+    defaults.jitter = netchaos::SimTime{0};
+    defaults.reorder_delay = netchaos::SimTime{0};
+    netchaos::EndpointNetwork network{defaults, 77U};
+
+    netchaos::FaultProfile route_profile = defaults;
+    route_profile.duplicate_rate = 1.0;
+    route_profile.max_pending_packets = 1U;
+    network.set_link_profile(1U, 2U, route_profile);
+
+    netchaos::Packet packet{1U, 1U, 2U, 1U, {}};
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+    const auto deliveries = network.receive_ready(netchaos::SimTime::max());
+    const auto summary = netchaos::make_endpoint_network_summary(
+        77U, 1U, network, deliveries);
+
+    NC_CHECK(summary.stats.dropped == 0U);
+    NC_CHECK(summary.stats.duplicated == 0U);
+    NC_CHECK(summary.stats.queue_dropped == 1U);
+    NC_CHECK(summary.stats.duplicate_queue_dropped == 1U);
+    NC_CHECK(summary.routes.size() == 1U);
+    NC_CHECK(summary.routes.front().stats.queue_dropped == 1U);
+    NC_CHECK(summary.loss_rate == 0.0);
+
+    std::ostringstream output;
+    netchaos::write_endpoint_network_summary_json(summary, output);
+    const std::string json = output.str();
+    NC_CHECK(json.find("\"max_pending_packets\":1") != std::string::npos);
+    NC_CHECK(json.find("\"queue_dropped\":1") != std::string::npos);
+    NC_CHECK(json.find("\"duplicate_queue_dropped\":1") != std::string::npos);
+}
