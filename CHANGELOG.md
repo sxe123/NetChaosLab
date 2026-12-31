@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Reduce CI noise: run Ubuntu on pull requests, run the full OS matrix on main pushes/manual dispatch, ignore documentation-only changes, and cancel superseded runs.
 - Add strict, bounded JSONL trace reading and deterministic event-stream replay through the C++ API and CLI.
 - Add trace replay summaries, canonical output copies, and verbose JSONL playback.
 - Add `EndpointNetwork` for independent per-endpoint, per-direction fault profiles and deterministic route-local random streams.
