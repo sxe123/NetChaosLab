@@ -1,4 +1,5 @@
 #include "netchaos/scenario.hpp"
+#include "netchaos/summary.hpp"
 #include "netchaos/trace.hpp"
 #include "netchaos/virtual_network.hpp"
 
@@ -24,6 +25,7 @@ struct Options {
     std::size_t payload_bytes{128};
     netchaos::FaultProfile profile{};
     std::optional<std::filesystem::path> trace_path;
+    std::optional<std::filesystem::path> summary_json_path;
 };
 
 struct ReplayOptions {
@@ -67,6 +69,7 @@ void usage() {
         << "  --loss P --duplicate P --corruption P --reorder P\n"
         << "  --latency-ms N --jitter-ms N --reorder-delay-ms N\n"
         << "  --bandwidth-kib N --max-packet-bytes N --trace PATH\n"
+        << "  --summary-json PATH writes a versioned machine-readable report.\n"
         << "Replay a recorded event stream:\n"
         << "  netchaos-cli --replay-trace FILE [--replay-output PATH] [--replay-verbose]\n"
         << "  --replay-verbose writes replayed JSONL events to stdout; summary goes to stderr.\n"
@@ -266,6 +269,8 @@ bool parse(int argc, char** argv, Options& options) {
             if (!parse_integer(value, options.profile.max_packet_bytes)) return false;
         } else if (argument == "--trace") {
             options.trace_path = std::filesystem::path{value};
+        } else if (argument == "--summary-json") {
+            options.summary_json_path = std::filesystem::path{value};
         } else {
             std::cerr << "unknown option: " << argument << '\n';
             return false;
@@ -308,6 +313,12 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    if (options.trace_path && options.summary_json_path &&
+        *options.trace_path == *options.summary_json_path) {
+        std::cerr << "trace and summary outputs must use different paths\n";
+        return 2;
+    }
+
     if (options.payload_bytes > options.profile.max_packet_bytes) {
         std::cerr << "payload size exceeds max packet size\n";
         return 2;
@@ -343,37 +354,18 @@ int main(int argc, char** argv) {
         }
 
         const auto deliveries = network.receive_ready(netchaos::SimTime::max());
-        const auto& stats = network.stats();
-        const auto offered = stats.submitted - stats.rejected;
-        const double loss_percent =
-            offered != 0
-                ? 100.0 * static_cast<double>(stats.dropped) /
-                      static_cast<double>(offered)
-                : 0.0;
-
-        std::vector<std::int64_t> latencies;
-        latencies.reserve(deliveries.size());
-        for (const auto& delivery : deliveries) {
-            latencies.push_back((delivery.delivered_at - delivery.sent_at).count());
-        }
-        std::sort(latencies.begin(), latencies.end());
-
-        const auto percentile_ms = [&latencies](double quantile) {
-            if (latencies.empty()) return 0.0;
-            const auto index = static_cast<std::size_t>(
-                std::ceil(quantile * static_cast<double>(latencies.size()))) - 1U;
-            return static_cast<double>(
-                       latencies[std::min(index, latencies.size() - 1U)]) /
-                   1e6;
+        const auto summary = netchaos::make_simulation_summary(
+            options.seed, options.packets, options.payload_bytes, options.profile,
+            network.stats(), deliveries);
+        const auto& stats = summary.stats;
+        const double loss_percent = summary.loss_rate * 100.0;
+        const double average_ms = summary.latency.average_ns / 1e6;
+        const auto nanoseconds_to_ms = [](std::uint64_t value) {
+            return static_cast<double>(value) / 1e6;
         };
-
-        double average_ms = 0.0;
-        for (const auto latency : latencies) {
-            average_ms += static_cast<double>(latency);
-        }
-        if (!latencies.empty()) {
-            average_ms /= static_cast<double>(latencies.size()) * 1e6;
-        }
+        const double p50_ms = nanoseconds_to_ms(summary.latency.p50_ns);
+        const double p95_ms = nanoseconds_to_ms(summary.latency.p95_ns);
+        const double p99_ms = nanoseconds_to_ms(summary.latency.p99_ns);
 
         std::cout << "NetChaosLab simulation summary\n"
                   << "  seed: " << options.seed << "\n"
@@ -387,13 +379,17 @@ int main(int argc, char** argv) {
                   << "  bytes received: " << stats.bytes_delivered << "\n"
                   << "  peak pending: " << stats.peak_pending << "\n"
                   << "  latency avg: " << average_ms << " ms\n"
-                  << "  latency p50: " << percentile_ms(0.50) << " ms\n"
-                  << "  latency p95: " << percentile_ms(0.95) << " ms\n"
-                  << "  latency p99: " << percentile_ms(0.99) << " ms\n";
+                  << "  latency p50: " << p50_ms << " ms\n"
+                  << "  latency p95: " << p95_ms << " ms\n"
+                  << "  latency p99: " << p99_ms << " ms\n";
 
         if (options.trace_path) {
             netchaos::write_jsonl(trace, *options.trace_path);
             std::cout << "  trace: " << options.trace_path->string() << '\n';
+        }
+        if (options.summary_json_path) {
+            netchaos::write_summary_json(summary, *options.summary_json_path);
+            std::cout << "  summary JSON: " << options.summary_json_path->string() << '\n';
         }
     } catch (const std::exception& error) {
         std::cerr << "error: " << error.what() << '\n';
