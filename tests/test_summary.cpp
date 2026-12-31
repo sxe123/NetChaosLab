@@ -20,14 +20,14 @@ NC_TEST(summary_reports_counts_loss_and_nearest_rank_latency_percentiles) {
     stats.duplicated = 1;
     stats.corrupted = 1;
     stats.bytes_submitted = 500;
-    stats.bytes_delivered = 0;
+    stats.bytes_delivered = 400;
     stats.peak_pending = 7;
 
     const std::vector<netchaos::Delivery> deliveries{
-        {{1, 1, 2, 1, {}}, netchaos::SimTime{0}, netchaos::SimTime{40}},
-        {{2, 1, 2, 2, {}}, netchaos::SimTime{0}, netchaos::SimTime{10}},
-        {{3, 1, 2, 3, {}}, netchaos::SimTime{0}, netchaos::SimTime{30}},
-        {{4, 1, 2, 4, {}}, netchaos::SimTime{0}, netchaos::SimTime{20}}
+        {{1, 1, 2, 1, std::vector<std::byte>(100U, std::byte{0})}, netchaos::SimTime{0}, netchaos::SimTime{40}},
+        {{2, 1, 2, 2, std::vector<std::byte>(100U, std::byte{0})}, netchaos::SimTime{0}, netchaos::SimTime{10}},
+        {{3, 1, 2, 3, std::vector<std::byte>(100U, std::byte{0})}, netchaos::SimTime{0}, netchaos::SimTime{30}},
+        {{4, 1, 2, 4, std::vector<std::byte>(100U, std::byte{0})}, netchaos::SimTime{0}, netchaos::SimTime{20}}
     };
 
     const auto summary = netchaos::make_simulation_summary(
@@ -172,4 +172,32 @@ NC_TEST(summary_rejects_inconsistent_delivered_byte_totals) {
         threw = true;
     }
     NC_CHECK(threw);
+}
+
+NC_TEST(summary_writer_rejects_mutated_invalid_summary_objects) {
+    netchaos::NetworkStats stats;
+    const auto valid = netchaos::make_simulation_summary(
+        1, 0, 0, netchaos::FaultProfile{}, stats, {});
+
+    auto invalid_version = valid;
+    invalid_version.schema_version = 2;
+    bool version_rejected = false;
+    try {
+        std::ostringstream output;
+        netchaos::write_summary_json(invalid_version, output);
+    } catch (const std::invalid_argument&) {
+        version_rejected = true;
+    }
+    NC_CHECK(version_rejected);
+
+    auto invalid_loss = valid;
+    invalid_loss.loss_rate = std::numeric_limits<double>::quiet_NaN();
+    bool loss_rejected = false;
+    try {
+        std::ostringstream output;
+        netchaos::write_summary_json(invalid_loss, output);
+    } catch (const std::invalid_argument&) {
+        loss_rejected = true;
+    }
+    NC_CHECK(loss_rejected);
 }

@@ -36,6 +36,76 @@ std::size_t nearest_rank_index(std::size_t sample_count,
     return rank == 0U ? 0U : rank - 1U;
 }
 
+
+void validate_summary_for_json(const SimulationSummary& summary) {
+    const auto valid_probability = [](double value) {
+        return std::isfinite(value) && value >= 0.0 && value <= 1.0;
+    };
+    if (summary.schema_version != 1U) {
+        throw std::invalid_argument("unsupported simulation summary schema version");
+    }
+    if (!valid_probability(summary.profile.loss_rate) ||
+        !valid_probability(summary.profile.duplicate_rate) ||
+        !valid_probability(summary.profile.corruption_rate) ||
+        !valid_probability(summary.profile.reorder_rate)) {
+        throw std::invalid_argument("summary fault probabilities must be finite values in [0, 1]");
+    }
+    if (summary.profile.base_latency < SimTime::zero() ||
+        summary.profile.jitter < SimTime::zero() ||
+        summary.profile.reorder_delay < SimTime::zero() ||
+        summary.profile.max_packet_bytes == 0U) {
+        throw std::invalid_argument("summary fault profile contains an invalid duration or packet limit");
+    }
+
+    if (summary.stats.rejected > summary.stats.submitted) {
+        throw std::invalid_argument("summary rejected count exceeds submitted count");
+    }
+    const std::uint64_t accepted =
+        summary.stats.submitted - summary.stats.rejected;
+    if (summary.stats.dropped > accepted) {
+        throw std::invalid_argument("summary dropped count exceeds accepted count");
+    }
+    const std::uint64_t surviving = accepted - summary.stats.dropped;
+    if (summary.stats.duplicated > surviving) {
+        throw std::invalid_argument("summary duplicate count exceeds surviving packets");
+    }
+    const std::uint64_t max_value =
+        std::numeric_limits<std::uint64_t>::max();
+    const std::uint64_t expected_deliveries =
+        summary.stats.duplicated > max_value - surviving
+            ? max_value
+            : surviving + summary.stats.duplicated;
+    if (summary.stats.delivered != expected_deliveries ||
+        summary.accepted_packets != accepted ||
+        summary.latency.sample_count != summary.stats.delivered) {
+        throw std::invalid_argument("summary packet and latency counters are inconsistent");
+    }
+
+    const double expected_loss_rate =
+        accepted == 0U ? 0.0
+                       : static_cast<double>(summary.stats.dropped) /
+                             static_cast<double>(accepted);
+    if (!std::isfinite(summary.loss_rate) ||
+        summary.loss_rate != expected_loss_rate) {
+        throw std::invalid_argument("summary loss rate does not match packet counters");
+    }
+
+    if (summary.latency.sample_count == 0U) {
+        return;
+    }
+    if (!std::isfinite(summary.latency.average_ns) ||
+        summary.latency.min_ns > summary.latency.p50_ns ||
+        summary.latency.p50_ns > summary.latency.p95_ns ||
+        summary.latency.p95_ns > summary.latency.p99_ns ||
+        summary.latency.p99_ns > summary.latency.max_ns ||
+        summary.latency.average_ns <
+            static_cast<double>(summary.latency.min_ns) ||
+        summary.latency.average_ns >
+            static_cast<double>(summary.latency.max_ns)) {
+        throw std::invalid_argument("summary latency statistics are inconsistent");
+    }
+}
+
 } // namespace
 
 SimulationSummary make_simulation_summary(
@@ -146,6 +216,7 @@ SimulationSummary make_simulation_summary(
 }
 
 void write_summary_json(const SimulationSummary& summary, std::ostream& output) {
+    validate_summary_for_json(summary);
     const auto old_precision = output.precision();
     output << std::setprecision(17);
 

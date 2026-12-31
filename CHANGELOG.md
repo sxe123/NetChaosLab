@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Reject invalid UTF-8 in JSONL trace strings and validate delivered-byte totals in machine-readable summaries.
 - Add an optional dependency-free benchmark executable with warm-up, repeated median measurements, and environment metadata.
 - Add an optional Clang/libFuzzer target and seed corpus for the bounded JSONL trace reader.
 - Publish a JSON Schema contract for summary reports and add seeded long-run accounting/reproducibility stress tests.
