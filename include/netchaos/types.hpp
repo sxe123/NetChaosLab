@@ -15,6 +15,8 @@ struct FaultProfile {
  std::size_t max_packet_bytes{64U*1024U};
  // Maximum queued packet copies per directed link. Zero means unlimited.
  std::size_t max_pending_packets{0};
+ // Maximum payload bytes queued per directed link. Zero means unlimited.
+ std::size_t max_pending_bytes{0};
  // Two-state Gilbert-Elliott burst-loss model. A zero enter rate disables
  // state transitions and preserves the legacy independent loss stream.
  double loss_burst_enter_rate{0.0};

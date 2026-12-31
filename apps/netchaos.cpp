@@ -101,7 +101,7 @@ void usage() {
         << "  --loss P --duplicate P --corruption P --reorder P\n"
         << "  --loss-burst-enter P --loss-burst-exit P --loss-burst-rate P\n"
         << "  --latency-ms N --jitter-ms N --reorder-delay-ms N\n"
-        << "  --bandwidth-kib N --max-packet-bytes N --max-pending-packets N --trace PATH\n"
+        << "  --bandwidth-kib N --max-packet-bytes N --max-pending-packets N --max-pending-bytes N --trace PATH\n"
         << "  --summary-json PATH writes a versioned machine-readable report.\n"
         << "Replay a recorded event stream:\n"
         << "  netchaos-cli --replay-trace FILE [--replay-output PATH] [--replay-verbose]\n"
@@ -308,6 +308,8 @@ bool parse(int argc, char** argv, Options& options) {
             if (!parse_integer(value, options.profile.max_packet_bytes)) return false;
         } else if (argument == "--max-pending-packets") {
             if (!parse_integer(value, options.profile.max_pending_packets)) return false;
+        } else if (argument == "--max-pending-bytes") {
+            if (!parse_integer(value, options.profile.max_pending_bytes)) return false;
         } else if (argument == "--trace") {
             options.trace_path = std::filesystem::path{value};
         } else if (argument == "--summary-json") {

@@ -183,6 +183,14 @@ std::size_t EndpointNetwork::pending() const noexcept {
     return total;
 }
 
+std::size_t EndpointNetwork::pending_bytes() const noexcept {
+    std::size_t total = 0;
+    for (const auto& entry : links_) {
+        add_saturated(total, entry.second->pending_bytes());
+    }
+    return total;
+}
+
 std::vector<EndpointLinkSnapshot> EndpointNetwork::link_snapshots() const {
     std::vector<EndpointLinkSnapshot> snapshots;
     snapshots.reserve(links_.size());

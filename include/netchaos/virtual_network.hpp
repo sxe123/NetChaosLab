@@ -16,6 +16,7 @@ public:
  [[nodiscard]] const FaultProfile& profile() const noexcept { return profile_; }
  [[nodiscard]] const NetworkStats& stats() const noexcept { return stats_; }
  [[nodiscard]] std::size_t pending() const noexcept { return events_.size(); }
+ [[nodiscard]] std::size_t pending_bytes() const noexcept { return pending_bytes_; }
 private:
  struct Event { SimTime due{}; std::uint64_t order{}; Packet packet; SimTime sent_at{}; };
  struct LaterEvent { bool operator()(const Event& a,const Event& b) const noexcept { if(a.due!=b.due)return a.due>b.due; return a.order>b.order; } };
@@ -29,5 +30,6 @@ private:
  std::vector<Event> events_;
  std::uint64_t next_event_order_{0}; SimTime next_transmit_time_{0};
  bool loss_burst_active_{false};
+ std::size_t pending_bytes_{0};
 };
 }

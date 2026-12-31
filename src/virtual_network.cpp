@@ -105,8 +105,18 @@ void VirtualNetwork::emit(TraceKind kind, SimTime time, const Packet& packet,
 bool VirtualNetwork::queue_packet(Packet packet, SimTime now,
                                   SimTime extra_delay, SimTime sampled_jitter,
                                   bool duplicate_copy) {
-    if (profile_.max_pending_packets != 0U &&
-        events_.size() >= profile_.max_pending_packets) {
+    const std::size_t payload_bytes = packet.payload.size();
+    const std::size_t max_size = std::numeric_limits<std::size_t>::max();
+    const bool packet_limit_full =
+        profile_.max_pending_packets != 0U &&
+        events_.size() >= profile_.max_pending_packets;
+    const bool byte_limit_full =
+        profile_.max_pending_bytes != 0U &&
+        (pending_bytes_ > profile_.max_pending_bytes ||
+         payload_bytes > profile_.max_pending_bytes - pending_bytes_);
+    const bool byte_counter_overflow =
+        payload_bytes > max_size - pending_bytes_;
+    if (packet_limit_full || byte_limit_full || byte_counter_overflow) {
         ++stats_.queue_dropped;
         if (duplicate_copy) {
             ++stats_.duplicate_queue_dropped;
@@ -142,6 +152,7 @@ bool VirtualNetwork::queue_packet(Packet packet, SimTime now,
 
     events_.push_back(Event{due, next_event_order_++, std::move(packet), now});
     std::push_heap(events_.begin(), events_.end(), LaterEvent{});
+    pending_bytes_ += payload_bytes;
     if (duplicate_copy) {
         ++stats_.duplicated;
     }
@@ -244,6 +255,9 @@ std::vector<Delivery> VirtualNetwork::receive_ready(SimTime now) {
         Event event = std::move(events_.back());
         events_.pop_back();
 
+        const std::size_t delivered_payload_bytes = event.packet.payload.size();
+        pending_bytes_ -= delivered_payload_bytes;
+
         ++stats_.delivered;
         stats_.bytes_delivered +=
             static_cast<std::uint64_t>(event.packet.payload.size());
@@ -267,6 +281,7 @@ void VirtualNetwork::reset(FaultProfile profile, std::uint64_t seed) {
     next_event_order_ = 0;
     next_transmit_time_ = SimTime::zero();
     loss_burst_active_ = false;
+    pending_bytes_ = 0U;
 }
 
 } // namespace netchaos

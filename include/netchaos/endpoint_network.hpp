@@ -53,6 +53,7 @@ public:
     // aggregate number of queued deliveries observed by this network.
     [[nodiscard]] NetworkStats stats() const noexcept;
     [[nodiscard]] std::size_t pending() const noexcept;
+    [[nodiscard]] std::size_t pending_bytes() const noexcept;
 
     // Returns detached route snapshots in deterministic (source, destination)
     // order. Later sends/resets do not mutate previously returned snapshots.

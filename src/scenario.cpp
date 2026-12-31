@@ -371,6 +371,14 @@ Scenario parse_scenario_json(std::string_view json) {
                     "scenario field 'max_pending_packets' must fit size_t");
             }
             scenario.profile.max_pending_packets = static_cast<std::size_t>(parsed);
+        } else if (key == "max_pending_bytes") {
+            const auto parsed = parse_unsigned(value, "max_pending_bytes");
+            if (parsed > static_cast<std::uint64_t>(
+                             std::numeric_limits<std::size_t>::max())) {
+                throw std::invalid_argument(
+                    "scenario field 'max_pending_bytes' must fit size_t");
+            }
+            scenario.profile.max_pending_bytes = static_cast<std::size_t>(parsed);
         } else if (key == "loss") {
             scenario.profile.loss_rate = parse_probability(value, "loss");
         } else if (key == "duplicate") {
