@@ -164,6 +164,9 @@ bool VirtualNetwork::send(Packet packet, SimTime now) {
         loss_burst_active_ ? profile_.loss_burst_rate : profile_.loss_rate;
     if (chance(packet_loss_rate)) {
         ++stats_.dropped;
+        if (loss_burst_active_) {
+            ++stats_.burst_dropped;
+        }
         emit(TraceKind::dropped, now, packet,
              loss_burst_active_ ? "Gilbert-Elliott burst loss"
                                 : "simulated packet loss");

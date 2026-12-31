@@ -422,6 +422,7 @@ int main(int argc, char** argv) {
                   << "  rejected: " << stats.rejected << "\n"
                   << "  delivered: " << stats.delivered << "\n"
                   << "  dropped: " << stats.dropped << " (" << loss_percent << "%)\n"
+                  << "  burst dropped: " << stats.burst_dropped << "\n"
                   << "  duplicated: " << stats.duplicated << " scheduled copies\n"
                   << "  corrupted: " << stats.corrupted << "\n"
                   << "  bytes offered: " << stats.bytes_submitted << "\n"

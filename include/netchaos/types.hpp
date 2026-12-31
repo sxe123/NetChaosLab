@@ -22,6 +22,7 @@ struct FaultProfile {
 struct NetworkStats {
  std::uint64_t submitted{}, rejected{}, dropped{}, duplicated{}, corrupted{}, delivered{}, bytes_submitted{}, bytes_delivered{};
  std::size_t peak_pending{};
+ std::uint64_t burst_dropped{};
 };
 enum class TraceKind { submitted, dropped, queued, duplicated, corrupted, delivered, rejected };
 struct TraceEvent { TraceKind kind{}; SimTime time{}; std::uint64_t packet_id{}; EndpointId source{}, destination{}; std::uint32_t sequence{}; std::size_t payload_size{}; std::string detail; };

@@ -59,6 +59,10 @@ std::uint64_t expected_deliveries(const NetworkStats& stats) {
         throw std::invalid_argument(
             "dropped packet count exceeds accepted packet count");
     }
+    if (stats.burst_dropped > stats.dropped) {
+        throw std::invalid_argument(
+            "burst-dropped count exceeds total dropped packets");
+    }
     const std::uint64_t surviving = accepted - stats.dropped;
     if (stats.duplicated > surviving) {
         throw std::invalid_argument(
@@ -142,6 +146,7 @@ void add_route_stats(NetworkStats& total,
     total.submitted = add_saturated(total.submitted, route.submitted);
     total.rejected = add_saturated(total.rejected, route.rejected);
     total.dropped = add_saturated(total.dropped, route.dropped);
+    total.burst_dropped = add_saturated(total.burst_dropped, route.burst_dropped);
     total.duplicated = add_saturated(total.duplicated, route.duplicated);
     total.corrupted = add_saturated(total.corrupted, route.corrupted);
     total.delivered = add_saturated(total.delivered, route.delivered);
@@ -156,6 +161,7 @@ bool same_aggregate_counters(const NetworkStats& left,
     return left.submitted == right.submitted &&
            left.rejected == right.rejected &&
            left.dropped == right.dropped &&
+           left.burst_dropped == right.burst_dropped &&
            left.duplicated == right.duplicated &&
            left.corrupted == right.corrupted &&
            left.delivered == right.delivered &&
@@ -266,6 +272,7 @@ void write_packet_stats_json(std::ostream& output,
            << "\"accepted\":" << accepted_packets << ","
            << "\"rejected\":" << stats.rejected << ","
            << "\"dropped\":" << stats.dropped << ","
+           << "\"burst_dropped\":" << stats.burst_dropped << ","
            << "\"delivered\":" << stats.delivered << ","
            << "\"duplicate_copies_scheduled\":" << stats.duplicated << ","
            << "\"corrupted\":" << stats.corrupted << ","

@@ -74,6 +74,9 @@ void validate_summary_for_json(const SimulationSummary& summary) {
     if (summary.stats.dropped > accepted) {
         throw std::invalid_argument("summary dropped count exceeds accepted count");
     }
+    if (summary.stats.burst_dropped > summary.stats.dropped) {
+        throw std::invalid_argument("summary burst-dropped count exceeds total drops");
+    }
     const std::uint64_t surviving = accepted - summary.stats.dropped;
     if (summary.stats.duplicated > surviving) {
         throw std::invalid_argument("summary duplicate count exceeds surviving packets");
@@ -156,6 +159,9 @@ SimulationSummary make_simulation_summary(
     const std::uint64_t accepted_packets = stats.submitted - stats.rejected;
     if (stats.dropped > accepted_packets) {
         throw std::invalid_argument("dropped packet count exceeds accepted packet count");
+    }
+    if (stats.burst_dropped > stats.dropped) {
+        throw std::invalid_argument("burst-dropped count exceeds total dropped packets");
     }
     const std::uint64_t surviving_packets =
         accepted_packets - stats.dropped;
@@ -270,6 +276,7 @@ void write_summary_json(const SimulationSummary& summary, std::ostream& output) 
            << "    \"accepted\": " << summary.accepted_packets << ",\n"
            << "    \"rejected\": " << summary.stats.rejected << ",\n"
            << "    \"dropped\": " << summary.stats.dropped << ",\n"
+           << "    \"burst_dropped\": " << summary.stats.burst_dropped << ",\n"
            << "    \"delivered\": " << summary.stats.delivered << ",\n"
            << "    \"duplicate_copies_scheduled\": " << summary.stats.duplicated << ",\n"
            << "    \"corrupted\": " << summary.stats.corrupted << ",\n"
