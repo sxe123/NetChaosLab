@@ -58,7 +58,7 @@ Pass `--summary-json PATH` to write a standalone JSON report alongside the norma
 netchaos-cli --packets 50000 --seed 20261231 --loss 0.02 --summary-json report.json
 ```
 
-The report uses schema version 1 and contains the seed, requested packet count, payload size, complete fault profile, submitted/accepted/rejected/dropped/delivered counters, duplicate-copy and corruption counts, byte totals, peak queue depth, and loss rate. Latency values are expressed in nanoseconds and include sample count, minimum, maximum, average, and nearest-rank p50/p95/p99 percentiles. When no packet is delivered, latency measurements are JSON `null` rather than misleading zeroes. The report is written only after the simulation completes; the CLI exits with an error if the output file cannot be opened or written.
+The report uses schema version 1 and contains the seed, requested packet count, payload size, complete fault profile, submitted/accepted/rejected/dropped/delivered counters, duplicate-copy and corruption counts, byte totals, peak queue depth, and loss rate. Latency values are expressed in nanoseconds and include sample count, minimum, maximum, average, and nearest-rank p50/p95/p99 percentiles. When no packet is delivered, latency measurements are JSON `null` rather than misleading zeroes. The JSON contract is published at [simulation-summary-v1.schema.json](docs/schemas/simulation-summary-v1.schema.json). The report is written only after the simulation completes; the CLI exits with an error if the output file cannot be opened or written.
 
 The C++ API is available through `netchaos/summary.hpp`:
 
@@ -216,7 +216,8 @@ See [docs/architecture.md](docs/architecture.md), [docs/scenarios.md](docs/scena
 - [x] Trace reader and deterministic event replay.
 - [x] Machine-readable JSON simulation summary reports.
 - [ ] UDP loopback adapter for testing real packet codecs.
-- [ ] Property-based and fuzz tests for long impairment sequences.
+- [x] Seeded property-style stress tests for deterministic impairment sequences.
+- [ ] Coverage-guided fuzzing and sanitizer CI for long impairment sequences.
 - [ ] Benchmarks with disclosed hardware/compiler/build settings.
 
 Roadmap items are goals, not current capabilities. See GitHub Issues for implementation status.

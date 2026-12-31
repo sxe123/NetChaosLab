@@ -102,3 +102,28 @@ NC_TEST(summary_rejects_a_delivery_timestamp_before_send_time) {
     }
     NC_CHECK(threw);
 }
+
+NC_TEST(summary_rejects_invalid_profiles_and_inconsistent_network_counters) {
+    netchaos::FaultProfile invalid_profile;
+    invalid_profile.loss_rate = 1.5;
+    bool invalid_profile_rejected = false;
+    try {
+        (void)netchaos::make_simulation_summary(
+            1, 0, 0, invalid_profile, netchaos::NetworkStats{}, {});
+    } catch (const std::invalid_argument&) {
+        invalid_profile_rejected = true;
+    }
+    NC_CHECK(invalid_profile_rejected);
+
+    netchaos::NetworkStats inconsistent_stats;
+    inconsistent_stats.submitted = 1;
+    inconsistent_stats.rejected = 2;
+    bool inconsistent_stats_rejected = false;
+    try {
+        (void)netchaos::make_simulation_summary(
+            1, 1, 0, netchaos::FaultProfile{}, inconsistent_stats, {});
+    } catch (const std::invalid_argument&) {
+        inconsistent_stats_rejected = true;
+    }
+    NC_CHECK(inconsistent_stats_rejected);
+}

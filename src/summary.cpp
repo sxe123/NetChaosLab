@@ -1,9 +1,9 @@
 #include "netchaos/summary.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <iomanip>
-#include <limits>
 #include <ostream>
 #include <stdexcept>
 #include <vector>
@@ -44,6 +44,39 @@ SimulationSummary make_simulation_summary(
     const FaultProfile& profile,
     const NetworkStats& stats,
     const std::vector<Delivery>& deliveries) {
+    const auto valid_probability = [](double value) {
+        return std::isfinite(value) && value >= 0.0 && value <= 1.0;
+    };
+    if (!valid_probability(profile.loss_rate) ||
+        !valid_probability(profile.duplicate_rate) ||
+        !valid_probability(profile.corruption_rate) ||
+        !valid_probability(profile.reorder_rate)) {
+        throw std::invalid_argument("fault probabilities must be finite values in [0, 1]");
+    }
+    if (profile.base_latency < SimTime::zero() ||
+        profile.jitter < SimTime::zero() ||
+        profile.reorder_delay < SimTime::zero() ||
+        profile.max_packet_bytes == 0U) {
+        throw std::invalid_argument("fault profile contains an invalid duration or packet limit");
+    }
+    if (stats.rejected > stats.submitted) {
+        throw std::invalid_argument("rejected packet count exceeds submitted packet count");
+    }
+
+    const std::uint64_t accepted_packets = stats.submitted - stats.rejected;
+    if (stats.dropped > accepted_packets) {
+        throw std::invalid_argument("dropped packet count exceeds accepted packet count");
+    }
+    if (stats.duplicated > accepted_packets - stats.dropped) {
+        throw std::invalid_argument("duplicate count exceeds surviving original packets");
+    }
+    const std::uint64_t max_deliveries =
+        accepted_packets - stats.dropped + stats.duplicated;
+    if (stats.delivered > max_deliveries ||
+        deliveries.size() > stats.delivered) {
+        throw std::invalid_argument("delivery list is inconsistent with network statistics");
+    }
+
     SimulationSummary summary;
     summary.seed = seed;
     summary.requested_packets = requested_packets;
