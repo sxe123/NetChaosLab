@@ -6,7 +6,7 @@
 - Add an optional Clang/libFuzzer target and seed corpus for the bounded JSONL trace reader.
 - Publish a JSON Schema contract for summary reports and add seeded long-run accounting/reproducibility stress tests.
 - Add a versioned JSON simulation report API and CLI output with packet counters, fault-profile metadata, and latency percentiles.
-- Reduce CI noise: run Ubuntu on pull requests, run the full OS matrix on main pushes/manual dispatch, ignore documentation-only changes, and cancel superseded runs.
+- Reduce CI noise: run Ubuntu on pull requests and the full OS matrix only by manual dispatch; disable automatic push runs, ignore documentation-only PRs, and cancel superseded runs.
 - Add strict, bounded JSONL trace reading and deterministic event-stream replay through the C++ API and CLI.
 - Add trace replay summaries, canonical output copies, and verbose JSONL playback.
 - Add `EndpointNetwork` for independent per-endpoint, per-direction fault profiles and deterministic route-local random streams.
