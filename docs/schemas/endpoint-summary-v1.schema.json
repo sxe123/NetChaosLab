@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/sxe123/NetChaosLab/blob/main/docs/schemas/endpoint-summary-v1.schema.json",
+  "title": "NetChaosLab endpoint network summary v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "simulation", "packets", "latency", "routes"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "simulation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seed", "requested_packets"],
+      "properties": {
+        "seed": { "type": "integer", "minimum": 0 },
+        "requested_packets": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "packets": { "$ref": "#/$defs/packets" },
+    "latency": { "$ref": "#/$defs/latency" },
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "destination", "fault_profile", "packets", "latency"],
+        "properties": {
+          "source": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+          "destination": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+          "fault_profile": { "$ref": "#/$defs/fault_profile" },
+          "packets": { "$ref": "#/$defs/packets" },
+          "latency": { "$ref": "#/$defs/latency" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "fault_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["loss_rate", "duplicate_rate", "corruption_rate", "reorder_rate", "base_latency_ns", "jitter_ns", "reorder_delay_ns", "bandwidth_bytes_per_second", "max_packet_bytes"],
+      "properties": {
+        "loss_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "duplicate_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "corruption_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "reorder_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "base_latency_ns": { "type": "integer", "minimum": 0 },
+        "jitter_ns": { "type": "integer", "minimum": 0 },
+        "reorder_delay_ns": { "type": "integer", "minimum": 0 },
+        "bandwidth_bytes_per_second": { "type": "integer", "minimum": 0 },
+        "max_packet_bytes": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "packets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["submitted", "accepted", "rejected", "dropped", "delivered", "duplicate_copies_scheduled", "corrupted", "loss_rate", "bytes_submitted", "bytes_delivered", "peak_pending"],
+      "properties": {
+        "submitted": { "type": "integer", "minimum": 0 },
+        "accepted": { "type": "integer", "minimum": 0 },
+        "rejected": { "type": "integer", "minimum": 0 },
+        "dropped": { "type": "integer", "minimum": 0 },
+        "delivered": { "type": "integer", "minimum": 0 },
+        "duplicate_copies_scheduled": { "type": "integer", "minimum": 0 },
+        "corrupted": { "type": "integer", "minimum": 0 },
+        "loss_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "bytes_submitted": { "type": "integer", "minimum": 0 },
+        "bytes_delivered": { "type": "integer", "minimum": 0 },
+        "peak_pending": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "latency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit", "sample_count", "min_ns", "max_ns", "average_ns", "p50_ns", "p95_ns", "p99_ns"],
+      "properties": {
+        "unit": { "const": "ns" },
+        "sample_count": { "type": "integer", "minimum": 0 },
+        "min_ns": { "type": ["integer", "null"], "minimum": 0 },
+        "max_ns": { "type": ["integer", "null"], "minimum": 0 },
+        "average_ns": { "type": ["number", "null"], "minimum": 0 },
+        "p50_ns": { "type": ["integer", "null"], "minimum": 0 },
+        "p95_ns": { "type": ["integer", "null"], "minimum": 0 },
+        "p99_ns": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    }
+  }
+}
