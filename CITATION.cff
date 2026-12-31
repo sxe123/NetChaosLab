@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If NetChaosLab is useful in research or engineering work, please cite the repository."
+title: "NetChaosLab: Deterministic Network Fault-Injection Lab"
+version: 0.1.0
+type: software
+license: MIT
+authors:
+  - name: "sxe123"
+    affiliation: "Independent developer"
