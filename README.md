@@ -2,7 +2,7 @@
 
 **A deterministic network fault-injection and regression lab for real-time multiplayer systems.** NetChaosLab is a small C++20 library and command-line tool for reproducing hostile network conditions during development: packet loss, duplication, payload corruption, reordering, latency, jitter, and bandwidth limits. Every simulation is seed-driven, so a bug report can include the seed and configuration needed to reproduce the same fault schedule.
 
-> Status: early development (0.1.0). The current release is an in-process simulator, not a socket proxy or a production transport. APIs and trace formats may change before 1.0.
+> Status: early development (0.1.0). The core fault model is an in-process simulator; an optional localhost-only UDP adapter supports real datagram integration tests. This is not a network proxy or production transport. APIs and trace formats may change before 1.0.
 
 ## Why this exists
 
@@ -23,6 +23,7 @@ It is intentionally transport-agnostic: it does not replace ENet, GameNetworking
 - JSON Lines event traces for investigation and external analysis, with a strict bounded reader and deterministic event replay.
 - Dependency-free JSON scenario files with strict field validation; CLI flags can override scenario values.
 - Independent per-endpoint, per-direction links through the `EndpointNetwork` API, each with its own latency, loss, bandwidth, queue, and deterministic random stream.
+- Localhost-only IPv4 UDP loopback sockets for exercising real packet codecs and datagram boundaries.
 - Versioned JSON simulation summary reports with packet counters, fault-profile settings, loss rate, and latency percentiles.
 - Optional Clang/libFuzzer targets for the bounded JSONL trace and scenario parsers.
 - Optional, dependency-free benchmark executable for reproducible simulator-throughput measurements.
@@ -157,6 +158,40 @@ int main() {
 
 Unconfigured endpoint pairs use the constructor's default profile. Each direction is a separate link, and its bandwidth limit is independent. Configure a route before its first packet; use `reset()` to discard queued traffic and reconfigure the topology. The CLI remains a single-link runner; `EndpointNetwork` is currently available through the C++ library API.
 
+## Test real UDP packet codecs
+
+Use the optional-in-purpose, dependency-free `UdpLoopbackSocket` adapter to send actual UDP datagrams between two local sockets. It binds only to `127.0.0.1`, uses an OS-assigned ephemeral port, preserves datagram boundaries, and never listens on a network interface.
+
+```cpp
+#include <netchaos/udp_loopback.hpp>
+
+#include <chrono>
+#include <cstddef>
+#include <vector>
+
+int main() {
+    netchaos::UdpLoopbackSocket client;
+    netchaos::UdpLoopbackSocket server;
+
+    const std::vector<std::byte> encoded_packet{
+        std::byte{0x10}, std::byte{0x20}, std::byte{0x30}
+    };
+    client.send_to(server.local_port(), encoded_packet);
+
+    const auto datagram = server.receive_for(std::chrono::seconds{1});
+    if (!datagram) {
+        return 1; // Timed out.
+    }
+
+    // Feed datagram->payload to the game's real packet decoder.
+    return 0;
+}
+```
+
+`receive_for()` returns an empty optional on timeout and reports the source port with each received datagram. Empty UDP datagrams are valid. The caller can set a maximum accepted payload size; oversized received datagrams are consumed and rejected rather than silently truncated. The adapter is synchronous and not thread-safe. It is for local protocol/codec integration tests, not for production networking or external traffic.
+
+See [docs/udp-loopback.md](docs/udp-loopback.md) for the API contract and test cases.
+
 ## Event traces
 
 Pass a trace sink to collect events, then write them as JSONL:
@@ -217,7 +252,7 @@ See [docs/architecture.md](docs/architecture.md), [docs/scenarios.md](docs/scena
 - [x] Per-endpoint and per-direction link profiles through the C++ API.
 - [x] Trace reader and deterministic event replay.
 - [x] Machine-readable JSON simulation summary reports.
-- [ ] UDP loopback adapter for testing real packet codecs.
+- [x] Localhost UDP loopback adapter for testing real packet codecs.
 - [x] Seeded property-style stress tests for deterministic impairment sequences.
 - [x] Optional coverage-guided libFuzzer harnesses for JSONL trace and scenario input.
 - [ ] Sustained fuzz campaigns and sanitizer CI.

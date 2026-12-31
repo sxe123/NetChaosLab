@@ -7,3 +7,4 @@
 #include "netchaos/types.hpp"
 #include "netchaos/version.hpp"
 #include "netchaos/virtual_network.hpp"
+#include "netchaos/udp_loopback.hpp"

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Add a localhost-only UDP loopback socket adapter for real datagram and packet-codec integration tests.
 - Reject invalid UTF-8 in JSONL trace strings and validate delivered-byte totals in machine-readable summaries.
 - Add an optional dependency-free benchmark executable with warm-up, repeated median measurements, and environment metadata.
 - Add optional Clang/libFuzzer targets and seed corpora for the bounded JSONL trace and scenario parsers; validate scenario UTF-8 and bound file reads.
