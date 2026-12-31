@@ -297,6 +297,7 @@ void write_summary_json(const SimulationSummary& summary, std::ostream& output) 
 
 void write_summary_json(const SimulationSummary& summary,
                         const std::filesystem::path& path) {
+    validate_summary_for_json(summary);
     std::ofstream file(path, std::ios::binary);
     if (!file) {
         throw std::runtime_error("cannot open summary output: " + path.string());

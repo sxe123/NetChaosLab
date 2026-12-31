@@ -2,6 +2,9 @@
 #include "test_framework.hpp"
 
 #include <limits>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -227,4 +230,37 @@ NC_TEST(summary_rejects_requested_count_and_corruption_counter_mismatches) {
         corruption_count_rejected = true;
     }
     NC_CHECK(corruption_count_rejected);
+}
+
+NC_TEST(summary_path_writer_preserves_existing_file_when_summary_is_invalid) {
+    const auto path =
+        std::filesystem::temp_directory_path() / "netchaoslab-invalid-summary-test.json";
+    {
+        std::ofstream initial(path, std::ios::binary);
+        NC_CHECK(static_cast<bool>(initial));
+        initial << "preserve this report";
+        NC_CHECK(static_cast<bool>(initial));
+    }
+
+    netchaos::NetworkStats stats;
+    auto invalid = netchaos::make_simulation_summary(
+        1, 0, 0, netchaos::FaultProfile{}, stats, {});
+    invalid.schema_version = 99;
+
+    bool threw = false;
+    try {
+        netchaos::write_summary_json(invalid, path);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+
+    std::ifstream input(path, std::ios::binary);
+    const std::string contents{
+        std::istreambuf_iterator<char>{input},
+        std::istreambuf_iterator<char>{}};
+    std::error_code error;
+    (void)std::filesystem::remove(path, error);
+
+    NC_CHECK(threw);
+    NC_CHECK(contents == "preserve this report");
 }
