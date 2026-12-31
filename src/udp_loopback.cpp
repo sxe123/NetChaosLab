@@ -1,7 +1,7 @@
 #include "netchaos/udp_loopback.hpp"
 
-#include <utility>
 #include <stdexcept>
+#include <utility>
 #include <string>
 
 #ifdef _WIN32

@@ -3,7 +3,6 @@
 #include "netchaos/types.hpp"
 #include <functional>
 #include <vector>
-#include <vector>
 namespace netchaos {
 struct Delivery { Packet packet; SimTime sent_at{}; SimTime delivered_at{}; };
 class VirtualNetwork {

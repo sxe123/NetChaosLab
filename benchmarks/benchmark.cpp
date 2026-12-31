@@ -8,8 +8,8 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
-#include <thread>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
