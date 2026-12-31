@@ -318,3 +318,75 @@ NC_TEST(virtual_network_rejects_invalid_gilbert_elliott_probabilities) {
     NC_CHECK(rejects(0.1, 1.1, 1.0));
     NC_CHECK(rejects(0.1, 0.1, 1.5));
 }
+
+NC_TEST(virtual_network_drop_tail_queue_limit_bounds_pending_packets) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = netchaos::SimTime{0};
+    profile.jitter = netchaos::SimTime{0};
+    profile.reorder_delay = netchaos::SimTime{0};
+    profile.max_pending_packets = 2U;
+
+    netchaos::VirtualNetwork network{profile, 410U};
+    for (std::uint64_t id = 1U; id <= 3U; ++id) {
+        netchaos::Packet packet{id, 1U, 2U,
+                                static_cast<std::uint32_t>(id), {}};
+        NC_CHECK(network.send(std::move(packet), netchaos::SimTime{
+            static_cast<std::int64_t>(id)}));
+    }
+
+    NC_CHECK(network.pending() == 2U);
+    NC_CHECK(network.stats().peak_pending == 2U);
+    NC_CHECK(network.stats().submitted == 3U);
+    NC_CHECK(network.stats().dropped == 1U);
+    NC_CHECK(network.stats().queue_dropped == 1U);
+    NC_CHECK(network.stats().duplicate_queue_dropped == 0U);
+
+    const auto deliveries = network.receive_ready(netchaos::SimTime::max());
+    NC_CHECK(deliveries.size() == 2U);
+    NC_CHECK(network.pending() == 0U);
+}
+
+NC_TEST(virtual_network_counts_duplicate_queue_overflow_without_dropping_original) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = netchaos::SimTime{0};
+    profile.jitter = netchaos::SimTime{0};
+    profile.reorder_delay = netchaos::SimTime{0};
+    profile.duplicate_rate = 1.0;
+    profile.max_pending_packets = 1U;
+
+    netchaos::VirtualNetwork network{profile, 411U};
+    netchaos::Packet packet{1U, 1U, 2U, 1U, {std::byte{0x42}}};
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+
+    NC_CHECK(network.pending() == 1U);
+    NC_CHECK(network.stats().dropped == 0U);
+    NC_CHECK(network.stats().duplicated == 0U);
+    NC_CHECK(network.stats().queue_dropped == 1U);
+    NC_CHECK(network.stats().duplicate_queue_dropped == 1U);
+
+    const auto deliveries = network.receive_ready(netchaos::SimTime::max());
+    NC_CHECK(deliveries.size() == 1U);
+    NC_CHECK(deliveries.front().packet.id == 1U);
+}
+
+NC_TEST(virtual_network_queue_capacity_is_released_when_packets_are_received) {
+    netchaos::FaultProfile profile;
+    profile.base_latency = netchaos::SimTime{0};
+    profile.jitter = netchaos::SimTime{0};
+    profile.reorder_delay = netchaos::SimTime{0};
+    profile.max_pending_packets = 1U;
+
+    netchaos::VirtualNetwork network{profile, 412U};
+    netchaos::Packet first{1U, 1U, 2U, 1U, {}};
+    NC_CHECK(network.send(std::move(first), netchaos::SimTime{0}));
+    NC_CHECK(network.pending() == 1U);
+
+    const auto first_delivery = network.receive_ready(netchaos::SimTime{0});
+    NC_CHECK(first_delivery.size() == 1U);
+
+    netchaos::Packet second{2U, 1U, 2U, 2U, {}};
+    NC_CHECK(network.send(std::move(second), netchaos::SimTime{1}));
+    NC_CHECK(network.pending() == 1U);
+    NC_CHECK(network.stats().queue_dropped == 0U);
+    NC_CHECK(network.receive_ready(netchaos::SimTime::max()).size() == 1U);
+}

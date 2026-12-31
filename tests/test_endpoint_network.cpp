@@ -290,3 +290,36 @@ NC_TEST(endpoint_network_k_way_merge_preserves_route_order_for_large_equal_time_
     }
     NC_CHECK(network.pending() == 0U);
 }
+
+NC_TEST(endpoint_network_enforces_queue_capacity_independently_per_route) {
+    netchaos::FaultProfile defaults;
+    defaults.base_latency = netchaos::SimTime{0};
+    defaults.jitter = netchaos::SimTime{0};
+    defaults.reorder_delay = netchaos::SimTime{0};
+    netchaos::EndpointNetwork network{defaults, 901U};
+
+    netchaos::FaultProfile bounded = defaults;
+    bounded.max_pending_packets = 1U;
+    network.set_link_profile(1U, 2U, bounded);
+    network.set_link_profile(3U, 4U, bounded);
+
+    for (std::uint64_t id = 1U; id <= 2U; ++id) {
+        netchaos::Packet first{id, 1U, 2U,
+                               static_cast<std::uint32_t>(id), {}};
+        netchaos::Packet second{id + 10U, 3U, 4U,
+                                static_cast<std::uint32_t>(id), {}};
+        NC_CHECK(network.send(std::move(first), netchaos::SimTime{0}));
+        NC_CHECK(network.send(std::move(second), netchaos::SimTime{0}));
+    }
+
+    NC_CHECK(network.pending() == 2U);
+    NC_CHECK(network.stats().dropped == 2U);
+    NC_CHECK(network.stats().queue_dropped == 2U);
+    const auto first = network.link_stats(1U, 2U);
+    const auto second = network.link_stats(3U, 4U);
+    NC_CHECK(first != nullptr && first->queue_dropped == 1U);
+    NC_CHECK(second != nullptr && second->queue_dropped == 1U);
+
+    const auto deliveries = network.receive_ready(netchaos::SimTime::max());
+    NC_CHECK(deliveries.size() == 2U);
+}

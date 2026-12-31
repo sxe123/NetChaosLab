@@ -237,3 +237,20 @@ NC_TEST(scenario_json_rejects_invalid_burst_loss_probabilities) {
         NC_CHECK(threw);
     }
 }
+
+NC_TEST(scenario_json_parses_max_pending_packets_queue_limit) {
+    const auto scenario = netchaos::parse_scenario_json(
+        R"({"max_pending_packets": 2048})");
+    NC_CHECK(scenario.profile.max_pending_packets == 2048U);
+}
+
+NC_TEST(scenario_json_rejects_max_pending_packets_outside_size_t) {
+    bool threw = false;
+    try {
+        (void)netchaos::parse_scenario_json(
+            R"({"max_pending_packets": 18446744073709551615})");
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw == (sizeof(std::size_t) < sizeof(std::uint64_t)));
+}
