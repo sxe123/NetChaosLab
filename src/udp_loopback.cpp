@@ -1,6 +1,6 @@
 #include "netchaos/udp_loopback.hpp"
 
-#include <limits>
+#include <utility>
 #include <stdexcept>
 #include <string>
 
@@ -25,6 +25,8 @@ namespace {
 using NativeSocket = SOCKET;
 using SocketLength = int;
 constexpr NativeSocket invalid_socket = INVALID_SOCKET;
+constexpr std::uintptr_t invalid_socket_handle =
+    static_cast<std::uintptr_t>(invalid_socket);
 
 class WinsockRuntime {
 public:
@@ -62,6 +64,8 @@ bool socket_failed(int result) noexcept {
 using NativeSocket = int;
 using SocketLength = socklen_t;
 constexpr NativeSocket invalid_socket = -1;
+constexpr std::uintptr_t invalid_socket_handle =
+    static_cast<std::uintptr_t>(invalid_socket);
 
 void ensure_socket_runtime() noexcept {}
 
@@ -93,7 +97,7 @@ NativeSocket native_socket(std::uintptr_t handle) noexcept {
 } // namespace
 
 UdpLoopbackSocket::UdpLoopbackSocket()
-    : native_handle_(static_cast<std::uintptr_t>(invalid_socket)) {
+    : native_handle_(invalid_socket_handle) {
     ensure_socket_runtime();
 
     const NativeSocket socket_handle =
@@ -152,10 +156,9 @@ UdpLoopbackSocket::UdpLoopbackSocket()
 }
 
 UdpLoopbackSocket::~UdpLoopbackSocket() {
-    const NativeSocket socket_handle = native_socket(native_handle_);
-    if (socket_handle != invalid_socket) {
-        close_socket(socket_handle);
-        native_handle_ = static_cast<std::uintptr_t>(invalid_socket);
+    if (native_handle_ != invalid_socket_handle) {
+        close_socket(native_socket(native_handle_));
+        native_handle_ = invalid_socket_handle;
     }
 }
 
