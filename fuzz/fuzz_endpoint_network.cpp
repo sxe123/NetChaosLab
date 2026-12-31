@@ -69,6 +69,7 @@ void require_stats_equal(const netchaos::NetworkStats& left,
     require(left.submitted == right.submitted);
     require(left.rejected == right.rejected);
     require(left.dropped == right.dropped);
+    require(left.burst_dropped == right.burst_dropped);
     require(left.duplicated == right.duplicated);
     require(left.corrupted == right.corrupted);
     require(left.delivered == right.delivered);
@@ -200,6 +201,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
     const std::uint64_t accepted =
         forward_stats.submitted - forward_stats.rejected;
     require(forward_stats.dropped <= accepted);
+    require(forward_stats.burst_dropped <= forward_stats.dropped);
     require(forward_stats.duplicated <= accepted - forward_stats.dropped);
     require(forward_stats.delivered ==
             accepted - forward_stats.dropped + forward_stats.duplicated);
@@ -295,6 +297,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
         require(first->submitted == second->submitted);
         require(first->rejected == second->rejected);
         require(first->dropped == second->dropped);
+        require(first->burst_dropped == second->burst_dropped);
         require(first->duplicated == second->duplicated);
         require(first->corrupted == second->corrupted);
         require(first->delivered == second->delivered);

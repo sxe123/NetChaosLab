@@ -228,6 +228,7 @@ NC_TEST(gilbert_elliott_burst_loss_groups_drops_into_correlated_runs) {
     }
 
     NC_CHECK(network.stats().dropped == 8U);
+    NC_CHECK(network.stats().burst_dropped == 8U);
     NC_CHECK(network.pending() == 0U);
     NC_CHECK(network.receive_ready(netchaos::SimTime::max()).empty());
 }
@@ -248,6 +249,7 @@ NC_TEST(gilbert_elliott_exit_transition_returns_packets_to_good_state) {
     }
 
     NC_CHECK(network.stats().dropped == 2U);
+    NC_CHECK(network.stats().burst_dropped == 2U);
     const auto deliveries = network.receive_ready(netchaos::SimTime::max());
     NC_CHECK(deliveries.size() == 2U);
     NC_CHECK(deliveries[0].packet.id == 2U);
@@ -264,6 +266,7 @@ NC_TEST(gilbert_elliott_reset_clears_the_bad_link_state) {
     netchaos::Packet first{1, 1, 2, 1, {}};
     NC_CHECK(network.send(std::move(first), netchaos::SimTime{0}));
     NC_CHECK(network.stats().dropped == 1U);
+    NC_CHECK(network.stats().burst_dropped == 1U);
 
     netchaos::FaultProfile reset_profile;
     reset_profile.loss_rate = 0.0;

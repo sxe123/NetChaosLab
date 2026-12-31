@@ -265,3 +265,27 @@ NC_TEST(endpoint_summary_writer_rejects_invalid_burst_profile_probability) {
     }
     NC_CHECK(threw);
 }
+
+NC_TEST(endpoint_summary_aggregates_burst_drop_counts_across_routes) {
+    netchaos::EndpointNetwork network{netchaos::FaultProfile{}, 11U};
+    netchaos::FaultProfile burst;
+    burst.loss_burst_enter_rate = 1.0;
+    burst.loss_burst_exit_rate = 0.0;
+    burst.loss_burst_rate = 1.0;
+    network.set_link_profile(1U, 2U, burst);
+
+    for (std::uint64_t id = 1U; id <= 3U; ++id) {
+        netchaos::Packet packet{id, 1U, 2U,
+                                static_cast<std::uint32_t>(id), {}};
+        NC_CHECK(network.send(std::move(packet), netchaos::SimTime{
+            static_cast<std::int64_t>(id)}));
+    }
+    const auto deliveries = network.receive_ready(netchaos::SimTime::max());
+    const auto summary = netchaos::make_endpoint_network_summary(
+        11U, 3U, network, deliveries);
+
+    NC_CHECK(summary.stats.dropped == 3U);
+    NC_CHECK(summary.stats.burst_dropped == 3U);
+    NC_CHECK(summary.routes.size() == 1U);
+    NC_CHECK(summary.routes.front().stats.burst_dropped == 3U);
+}

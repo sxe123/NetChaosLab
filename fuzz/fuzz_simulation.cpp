@@ -120,6 +120,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
     require(stats.rejected <= stats.submitted);
     const std::uint64_t accepted = stats.submitted - stats.rejected;
     require(stats.dropped <= accepted);
+    require(stats.burst_dropped <= stats.dropped);
     require(stats.duplicated <= accepted - stats.dropped);
     require(stats.delivered ==
             accepted - stats.dropped + stats.duplicated);
