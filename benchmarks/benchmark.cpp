@@ -8,6 +8,7 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <thread>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -92,7 +93,9 @@ bool parse_options(int argc, char** argv, Options& options) {
 
 Measurement measure(const Case& test_case, const Options& options,
                     std::uint64_t seed) {
-    netchaos::VirtualNetwork network{test_case.profile, seed};
+    netchaos::FaultProfile profile = test_case.profile;
+    profile.max_packet_bytes = options.payload_bytes;
+    netchaos::VirtualNetwork network{profile, seed};
     const std::vector<std::byte> payload(
         options.payload_bytes, std::byte{0x5A});
 
@@ -156,7 +159,7 @@ void run_case(const Case& test_case, const Options& options) {
 
     for (std::uint32_t repetition = 0; repetition < options.repetitions;
          ++repetition) {
-        last = measure(test_case, options, options.seed + repetition + 1U);
+        last = measure(test_case, options, options.seed);
         durations.push_back(last.elapsed_ns);
     }
 
