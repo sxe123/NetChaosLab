@@ -77,6 +77,13 @@ void validate_summary_for_json(const SimulationSummary& summary) {
     if (summary.stats.burst_dropped > summary.stats.dropped) {
         throw std::invalid_argument("summary burst-dropped count exceeds total drops");
     }
+    if ((summary.profile.max_pending_packets != 0U &&
+         summary.stats.peak_pending > summary.profile.max_pending_packets) ||
+        (summary.profile.max_pending_bytes != 0U &&
+         summary.stats.peak_pending_bytes > summary.profile.max_pending_bytes)) {
+        throw std::invalid_argument(
+            "summary peak queue usage exceeds its configured capacity");
+    }
     if (summary.stats.queue_dropped < summary.stats.duplicate_queue_dropped ||
         summary.stats.queue_dropped - summary.stats.duplicate_queue_dropped >
             summary.stats.dropped) {
@@ -159,6 +166,14 @@ SimulationSummary make_simulation_summary(
     }
     if (stats.rejected > stats.submitted) {
         throw std::invalid_argument("rejected packet count exceeds submitted packet count");
+    }
+
+    if ((profile.max_pending_packets != 0U &&
+         stats.peak_pending > profile.max_pending_packets) ||
+        (profile.max_pending_bytes != 0U &&
+         stats.peak_pending_bytes > profile.max_pending_bytes)) {
+        throw std::invalid_argument(
+            "peak queue usage exceeds the configured queue capacity");
     }
 
     const std::uint64_t accepted_packets = stats.submitted - stats.rejected;

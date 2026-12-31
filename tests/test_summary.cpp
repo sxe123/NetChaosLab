@@ -413,3 +413,19 @@ NC_TEST(summary_json_reports_byte_queue_capacity_and_peak_pending_bytes) {
     NC_CHECK(json.find("\"max_pending_bytes\": 4096") != std::string::npos);
     NC_CHECK(json.find("\"peak_pending_bytes\": 2048") != std::string::npos);
 }
+
+NC_TEST(summary_rejects_peak_byte_usage_above_configured_capacity) {
+    netchaos::FaultProfile profile;
+    profile.max_pending_bytes = 4U;
+    netchaos::NetworkStats stats;
+    stats.peak_pending_bytes = 5U;
+
+    bool threw = false;
+    try {
+        (void)netchaos::make_simulation_summary(
+            1U, 0U, 0U, profile, stats, {});
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw);
+}

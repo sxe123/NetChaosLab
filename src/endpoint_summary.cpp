@@ -190,6 +190,14 @@ void validate_route_summary(const EndpointRouteSummary& route) {
             : static_cast<double>(route.stats.dropped) /
                   static_cast<double>(accepted);
 
+    if ((route.profile.max_pending_packets != 0U &&
+         route.stats.peak_pending > route.profile.max_pending_packets) ||
+        (route.profile.max_pending_bytes != 0U &&
+         route.stats.peak_pending_bytes > route.profile.max_pending_bytes)) {
+        throw std::invalid_argument(
+            "endpoint route peak queue usage exceeds its configured capacity");
+    }
+
     if (route.stats.delivered != expected ||
         route.accepted_packets != accepted ||
         route.latency.sample_count != route.stats.delivered ||

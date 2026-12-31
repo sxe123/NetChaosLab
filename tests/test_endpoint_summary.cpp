@@ -378,3 +378,34 @@ NC_TEST(endpoint_summary_json_reports_route_byte_capacity_and_peak_queue_bytes) 
     NC_CHECK(json.find("\"max_pending_bytes\":12") != std::string::npos);
     NC_CHECK(json.find("\"peak_pending_bytes\":4") != std::string::npos);
 }
+
+NC_TEST(endpoint_summary_rejects_route_peak_byte_usage_above_route_capacity) {
+    netchaos::FaultProfile defaults;
+    defaults.base_latency = netchaos::SimTime{0};
+    defaults.jitter = netchaos::SimTime{0};
+    defaults.reorder_delay = netchaos::SimTime{0};
+    netchaos::EndpointNetwork network{defaults, 79U};
+    netchaos::FaultProfile bounded = defaults;
+    bounded.max_pending_bytes = 4U;
+    network.set_link_profile(1U, 2U, bounded);
+
+    netchaos::Packet packet{
+        1U, 1U, 2U, 1U,
+        {std::byte{1}, std::byte{2}}
+    };
+    NC_CHECK(network.send(std::move(packet), netchaos::SimTime{0}));
+    const auto deliveries = network.receive_ready(netchaos::SimTime::max());
+    auto summary = netchaos::make_endpoint_network_summary(
+        79U, 1U, network, deliveries);
+    summary.stats.peak_pending_bytes = 5U;
+    summary.routes.front().stats.peak_pending_bytes = 5U;
+
+    bool threw = false;
+    try {
+        std::ostringstream output;
+        netchaos::write_endpoint_network_summary_json(summary, output);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw);
+}
