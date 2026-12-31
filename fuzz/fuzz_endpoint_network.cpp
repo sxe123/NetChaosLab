@@ -267,6 +267,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
         const auto* second = grouped.link_stats(source, destination);
         require(first != nullptr);
         require(second != nullptr);
+        require_stats_equal(snapshots[route].stats, *first);
         require(first->submitted == second->submitted);
         require(first->rejected == second->rejected);
         require(first->dropped == second->dropped);

@@ -1,6 +1,7 @@
 #include "netchaos/endpoint_summary.hpp"
 #include "test_framework.hpp"
 
+#include <chrono>
 #include <locale>
 #include <sstream>
 #include <stdexcept>

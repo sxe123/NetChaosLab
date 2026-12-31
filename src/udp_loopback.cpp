@@ -1,8 +1,8 @@
 #include "netchaos/udp_loopback.hpp"
 
 #include <stdexcept>
-#include <utility>
 #include <string>
+#include <utility>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
