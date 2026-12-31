@@ -1,0 +1,107 @@
+if(NOT DEFINED NETCHAOS_CLI OR NOT EXISTS "${NETCHAOS_CLI}")
+    message(FATAL_ERROR "NETCHAOS_CLI must name an existing executable")
+endif()
+if(NOT DEFINED NETCHAOS_TEST_DIR)
+    message(FATAL_ERROR "NETCHAOS_TEST_DIR is required")
+endif()
+
+file(REMOVE_RECURSE "${NETCHAOS_TEST_DIR}")
+file(MAKE_DIRECTORY "${NETCHAOS_TEST_DIR}")
+
+function(run_cli expected_result)
+    execute_process(
+        COMMAND "${NETCHAOS_CLI}" ${ARGN}
+        WORKING_DIRECTORY "${NETCHAOS_TEST_DIR}"
+        RESULT_VARIABLE actual_result
+        OUTPUT_VARIABLE stdout
+        ERROR_VARIABLE stderr
+    )
+    if(NOT "${actual_result}" STREQUAL "${expected_result}")
+        message(FATAL_ERROR
+            "CLI exit code mismatch: expected ${expected_result}, got ${actual_result}\n"
+            "stdout:\n${stdout}\n"
+            "stderr:\n${stderr}")
+    endif()
+endfunction()
+
+# Scenario values must load first, then explicit CLI options override them.
+set(scenario "${NETCHAOS_TEST_DIR}/scenario.json")
+set(report "${NETCHAOS_TEST_DIR}/summary.json")
+set(trace "${NETCHAOS_TEST_DIR}/trace.jsonl")
+file(WRITE "${scenario}" "{\"packets\": 10, \"seed\": 42, \"payload_bytes\": 16}")
+run_cli("0"
+    --scenario "${scenario}"
+    --packets 5
+    --summary-json "${report}"
+    --trace "${trace}"
+)
+if(NOT EXISTS "${report}" OR NOT EXISTS "${trace}")
+    message(FATAL_ERROR "CLI did not create requested output files")
+endif()
+
+file(READ "${report}" report_json)
+string(JSON schema_version ERROR_VARIABLE json_error
+    GET "${report_json}" schema_version)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR
+   NOT "${schema_version}" STREQUAL "1")
+    message(FATAL_ERROR "summary JSON has an invalid schema version: ${json_error}")
+endif()
+string(JSON requested_packets ERROR_VARIABLE json_error
+    GET "${report_json}" simulation requested_packets)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR
+   NOT "${requested_packets}" STREQUAL "5")
+    message(FATAL_ERROR "CLI packet override was not applied: ${json_error}")
+endif()
+string(JSON seed ERROR_VARIABLE json_error GET "${report_json}" simulation seed)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${seed}" STREQUAL "42")
+    message(FATAL_ERROR "scenario seed was not retained: ${json_error}")
+endif()
+string(JSON payload_bytes ERROR_VARIABLE json_error
+    GET "${report_json}" simulation payload_bytes)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR
+   NOT "${payload_bytes}" STREQUAL "16")
+    message(FATAL_ERROR "scenario payload size was not retained: ${json_error}")
+endif()
+file(STRINGS "${trace}" trace_lines)
+if(NOT trace_lines)
+    message(FATAL_ERROR "trace output is empty")
+endif()
+
+# A zero-delivery run must serialize missing latency samples as JSON null.
+set(loss_report "${NETCHAOS_TEST_DIR}/all-lost.json")
+run_cli("0" --packets 10 --seed 9 --loss 1 --summary-json "${loss_report}")
+file(READ "${loss_report}" loss_json)
+string(JSON delivered ERROR_VARIABLE json_error GET "${loss_json}" packets delivered)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${delivered}" STREQUAL "0")
+    message(FATAL_ERROR "loss-only run should deliver zero packets")
+endif()
+string(JSON minimum_type ERROR_VARIABLE json_error TYPE "${loss_json}" latency min_ns)
+if(NOT "${json_error}" STREQUAL "NOTFOUND" OR NOT "${minimum_type}" STREQUAL "NULL")
+    message(FATAL_ERROR "missing latency values must be JSON null")
+endif()
+
+# Trace and summary paths may not alias one another, even through '..'.
+file(MAKE_DIRECTORY "${NETCHAOS_TEST_DIR}/sub")
+set(alias_path "${NETCHAOS_TEST_DIR}/alias.json")
+set(alias_path_normalized "${NETCHAOS_TEST_DIR}/sub/../alias.json")
+run_cli("2"
+    --packets 1
+    --trace "${alias_path}"
+    --summary-json "${alias_path_normalized}"
+)
+if(EXISTS "${alias_path}")
+    message(FATAL_ERROR "CLI created a file for colliding output paths")
+endif()
+
+# Output paths may not overwrite the source scenario file.
+file(SHA256 "${scenario}" scenario_hash_before)
+run_cli("2" --scenario "${scenario}" --trace "${scenario}")
+file(SHA256 "${scenario}" scenario_hash_after)
+if(NOT "${scenario_hash_before}" STREQUAL "${scenario_hash_after}")
+    message(FATAL_ERROR "trace output overwrote its input scenario")
+endif()
+run_cli("2" --scenario "${scenario}" --summary-json "${scenario}")
+file(SHA256 "${scenario}" scenario_hash_after_summary)
+if(NOT "${scenario_hash_before}" STREQUAL "${scenario_hash_after_summary}")
+    message(FATAL_ERROR "summary output overwrote its input scenario")
+endif()

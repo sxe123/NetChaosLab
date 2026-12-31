@@ -20,7 +20,7 @@ A concurrency group cancels an older in-progress run when a newer run for the sa
 1. Checks out the exact commit.
 2. Configures a Release build with CMake.
 3. Builds all configured targets.
-4. Runs CTest with failure output enabled.
+4. Runs CTest with failure output enabled, including real CLI subprocess checks for summary JSON, scenario overrides, zero-delivery null metrics, and output/input collision protection.
 
 The platform matrix and sanitizer job each have a 20-minute job timeout. The sanitizer job configures a Debug build with `NETCHAOS_ENABLE_SANITIZERS=ON`, runs the complete CTest suite, and enables leak detection plus halt-on-error UBSan diagnostics.
 

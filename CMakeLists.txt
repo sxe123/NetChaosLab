@@ -38,6 +38,13 @@ if(NETCHAOS_BUILD_TESTS)
  add_executable(netchaos-tests tests/test_main.cpp tests/test_virtual_network.cpp tests/test_trace.cpp tests/test_scenario.cpp tests/test_endpoint_network.cpp tests/test_summary.cpp tests/test_stress.cpp tests/test_udp_loopback.cpp)
  target_link_libraries(netchaos-tests PRIVATE NetChaosLab::netchaos)
  add_test(NAME netchaos-tests COMMAND netchaos-tests)
+ if(NETCHAOS_BUILD_CLI)
+  add_test(NAME netchaos-cli-integration
+   COMMAND ${CMAKE_COMMAND}
+    "-DNETCHAOS_CLI=$<TARGET_FILE:netchaos-cli>"
+    "-DNETCHAOS_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/cli-integration"
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli.cmake)
+ endif()
 endif()
 include(GNUInstallDirs)
 install(TARGETS netchaos EXPORT NetChaosLabTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
