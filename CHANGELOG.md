@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Add per-route pending-payload byte limits and peak queued-byte metrics alongside packet-count caps.
 - Add CLI integration coverage for duplicate-copy queue overflow, preserve unlimited scenario defaults, and correct exact uint64 JSON Schema bounds.
 - Extend the benchmark to measure sustained drop-tail queue pressure and report queue-overflow counters.
 - Preserve synchronous trace callback visibility for the count of successfully scheduled duplicate copies.
