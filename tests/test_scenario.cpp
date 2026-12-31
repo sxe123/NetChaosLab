@@ -17,6 +17,9 @@ NC_TEST(scenario_json_parses_numeric_options) {
             "duplicate": 0.001,
             "corruption": 0.002,
             "reorder": 0.03,
+            "loss_burst_enter": 0.2,
+            "loss_burst_exit": 0.4,
+            "loss_burst_rate": 0.9,
             "latency_ms": 35,
             "jitter_ms": 25,
             "reorder_delay_ms": 90,
@@ -31,6 +34,9 @@ NC_TEST(scenario_json_parses_numeric_options) {
     NC_CHECK(scenario.profile.duplicate_rate == 0.001);
     NC_CHECK(scenario.profile.corruption_rate == 0.002);
     NC_CHECK(scenario.profile.reorder_rate == 0.03);
+    NC_CHECK(scenario.profile.loss_burst_enter_rate == 0.2);
+    NC_CHECK(scenario.profile.loss_burst_exit_rate == 0.4);
+    NC_CHECK(scenario.profile.loss_burst_rate == 0.9);
     NC_CHECK(scenario.profile.base_latency.count() == 35000000);
     NC_CHECK(scenario.profile.jitter.count() == 25000000);
     NC_CHECK(scenario.profile.reorder_delay.count() == 90000000);
@@ -45,6 +51,9 @@ NC_TEST(scenario_json_keeps_defaults_for_omitted_fields) {
     NC_CHECK(scenario.packets == 10000);
     NC_CHECK(scenario.payload_bytes == 128);
     NC_CHECK(scenario.profile.loss_rate == 0.0);
+    NC_CHECK(scenario.profile.loss_burst_enter_rate == 0.0);
+    NC_CHECK(scenario.profile.loss_burst_exit_rate == 0.1);
+    NC_CHECK(scenario.profile.loss_burst_rate == 1.0);
     NC_CHECK(scenario.profile.base_latency.count() == 40000000);
 }
 
@@ -210,4 +219,21 @@ NC_TEST(scenario_file_reader_rejects_oversized_files) {
     std::error_code error;
     (void)std::filesystem::remove(path, error);
     NC_CHECK(threw);
+}
+
+NC_TEST(scenario_json_rejects_invalid_burst_loss_probabilities) {
+    const char* invalid_scenarios[] = {
+        R"({"loss_burst_enter": -0.1})",
+        R"({"loss_burst_exit": 1.1})",
+        R"({"loss_burst_rate": 2})"
+    };
+    for (const auto* json : invalid_scenarios) {
+        bool threw = false;
+        try {
+            (void)netchaos::parse_scenario_json(json);
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        NC_CHECK(threw);
+    }
 }

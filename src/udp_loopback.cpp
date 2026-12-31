@@ -1,8 +1,8 @@
 #include "netchaos/udp_loopback.hpp"
 
-#include <utility>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -57,6 +57,12 @@ void close_socket(NativeSocket socket) noexcept {
     (void)closesocket(socket);
 }
 
+void ensure_socket_open(std::uintptr_t handle) {
+    if (handle == invalid_socket_handle) {
+        throw std::logic_error("operation on a moved-from UDP loopback socket");
+    }
+}
+
 bool socket_failed(int result) noexcept {
     return result == SOCKET_ERROR;
 }
@@ -75,6 +81,12 @@ int last_socket_error() noexcept {
 
 void close_socket(NativeSocket socket) noexcept {
     (void)::close(socket);
+}
+
+void ensure_socket_open(std::uintptr_t handle) {
+    if (handle == invalid_socket_handle) {
+        throw std::logic_error("operation on a moved-from UDP loopback socket");
+    }
 }
 
 bool socket_failed(int result) noexcept {
@@ -113,15 +125,9 @@ UdpLoopbackSocket::UdpLoopbackSocket()
         address.sin_port = htons(0);
         address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
-#ifdef _WIN32
-        const int bind_result = ::bind(
-            socket_handle, reinterpret_cast<const sockaddr*>(&address),
-            static_cast<int>(sizeof(address)));
-#else
         const int bind_result = ::bind(
             socket_handle, reinterpret_cast<const sockaddr*>(&address),
             static_cast<SocketLength>(sizeof(address)));
-#endif
         if (socket_failed(bind_result)) {
             throw std::runtime_error(socket_error_message("bind"));
         }
@@ -129,15 +135,9 @@ UdpLoopbackSocket::UdpLoopbackSocket()
         sockaddr_in bound_address{};
         SocketLength address_length =
             static_cast<SocketLength>(sizeof(bound_address));
-#ifdef _WIN32
         const int name_result = ::getsockname(
             socket_handle, reinterpret_cast<sockaddr*>(&bound_address),
             &address_length);
-#else
-        const int name_result = ::getsockname(
-            socket_handle, reinterpret_cast<sockaddr*>(&bound_address),
-            &address_length);
-#endif
         if (socket_failed(name_result)) {
             throw std::runtime_error(socket_error_message("getsockname"));
         }
@@ -163,6 +163,31 @@ UdpLoopbackSocket::~UdpLoopbackSocket() {
     }
 }
 
+UdpLoopbackSocket::UdpLoopbackSocket(UdpLoopbackSocket&& other) noexcept
+    : native_handle_(other.native_handle_),
+      local_port_(other.local_port_) {
+    other.native_handle_ = invalid_socket_handle;
+    other.local_port_ = 0U;
+}
+
+UdpLoopbackSocket& UdpLoopbackSocket::operator=(
+    UdpLoopbackSocket&& other) noexcept {
+    if (this == &other) {
+        return *this;
+    }
+
+    if (native_handle_ != invalid_socket_handle) {
+        close_socket(native_socket(native_handle_));
+    }
+
+    native_handle_ = other.native_handle_;
+    local_port_ = other.local_port_;
+    other.native_handle_ = invalid_socket_handle;
+    other.local_port_ = 0U;
+    return *this;
+}
+
+
 std::uint16_t UdpLoopbackSocket::local_port() const noexcept {
     return local_port_;
 }
@@ -170,6 +195,7 @@ std::uint16_t UdpLoopbackSocket::local_port() const noexcept {
 void UdpLoopbackSocket::send_to(
     std::uint16_t destination_port,
     std::span<const std::byte> payload) const {
+    ensure_socket_open(native_handle_);
     if (destination_port == 0U) {
         throw std::invalid_argument("destination UDP port must be non-zero");
     }
@@ -214,6 +240,7 @@ void UdpLoopbackSocket::send_to(
 std::optional<UdpDatagram> UdpLoopbackSocket::receive_for(
     std::chrono::milliseconds timeout,
     std::size_t max_payload_bytes) const {
+    ensure_socket_open(native_handle_);
     if (timeout < std::chrono::milliseconds::zero() ||
         timeout > max_receive_timeout) {
         throw std::invalid_argument(

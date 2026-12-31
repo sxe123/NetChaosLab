@@ -39,6 +39,11 @@ struct ReplayOptions {
 
 bool same_output_destination(const std::filesystem::path& left,
                              const std::filesystem::path& right) {
+    std::error_code equivalent_error;
+    if (std::filesystem::equivalent(left, right, equivalent_error)) {
+        return true;
+    }
+
     std::error_code left_error;
     std::error_code right_error;
     const auto left_canonical =
@@ -94,6 +99,7 @@ void usage() {
         << "Usage: netchaos-cli [--scenario FILE] [options]\n"
         << "  --packets N --payload-bytes N --seed N\n"
         << "  --loss P --duplicate P --corruption P --reorder P\n"
+        << "  --loss-burst-enter P --loss-burst-exit P --loss-burst-rate P\n"
         << "  --latency-ms N --jitter-ms N --reorder-delay-ms N\n"
         << "  --bandwidth-kib N --max-packet-bytes N --trace PATH\n"
         << "  --summary-json PATH writes a versioned machine-readable report.\n"
@@ -281,6 +287,12 @@ bool parse(int argc, char** argv, Options& options) {
             if (!parse_double(value, options.profile.corruption_rate)) return false;
         } else if (argument == "--reorder") {
             if (!parse_double(value, options.profile.reorder_rate)) return false;
+        } else if (argument == "--loss-burst-enter") {
+            if (!parse_double(value, options.profile.loss_burst_enter_rate)) return false;
+        } else if (argument == "--loss-burst-exit") {
+            if (!parse_double(value, options.profile.loss_burst_exit_rate)) return false;
+        } else if (argument == "--loss-burst-rate") {
+            if (!parse_double(value, options.profile.loss_burst_rate)) return false;
         } else if (argument == "--latency-ms") {
             if (!parse_nonnegative_milliseconds(value, options.profile.base_latency)) return false;
         } else if (argument == "--jitter-ms") {
@@ -410,6 +422,7 @@ int main(int argc, char** argv) {
                   << "  rejected: " << stats.rejected << "\n"
                   << "  delivered: " << stats.delivered << "\n"
                   << "  dropped: " << stats.dropped << " (" << loss_percent << "%)\n"
+                  << "  burst dropped: " << stats.burst_dropped << "\n"
                   << "  duplicated: " << stats.duplicated << " scheduled copies\n"
                   << "  corrupted: " << stats.corrupted << "\n"
                   << "  bytes offered: " << stats.bytes_submitted << "\n"

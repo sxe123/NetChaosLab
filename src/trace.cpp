@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <locale>
 #include <ostream>
 #include <stdexcept>
 #include <string>
@@ -67,6 +68,45 @@ bool is_valid_utf8(std::string_view text) noexcept {
     }
     return true;
 }
+
+class ClassicLocaleGuard {
+public:
+    explicit ClassicLocaleGuard(std::ostream& output)
+        : output_(output),
+          previous_(output.getloc()),
+          previous_flags_(output.flags()),
+          previous_fill_(output.fill()),
+          previous_precision_(output.precision()),
+          previous_width_(output.width()) {
+        output_.imbue(std::locale::classic());
+        output_.flags(std::ios_base::dec);
+        output_.fill(' ');
+        output_.width(0);
+    }
+
+    ~ClassicLocaleGuard() {
+        output_.flags(previous_flags_);
+        output_.fill(previous_fill_);
+        output_.precision(previous_precision_);
+        output_.width(previous_width_);
+        try {
+            output_.imbue(previous_);
+        } catch (...) {
+            // Destructors must not replace an active stream exception.
+        }
+    }
+
+    ClassicLocaleGuard(const ClassicLocaleGuard&) = delete;
+    ClassicLocaleGuard& operator=(const ClassicLocaleGuard&) = delete;
+
+private:
+    std::ostream& output_;
+    std::locale previous_;
+    std::ios_base::fmtflags previous_flags_;
+    char previous_fill_;
+    std::streamsize previous_precision_;
+    std::streamsize previous_width_;
+};
 
 void validate_trace_event_utf8(const std::vector<TraceEvent>& events) {
     for (const auto& event : events) {
@@ -425,6 +465,7 @@ const char* to_string(TraceKind kind) noexcept {
 
 void write_jsonl(const std::vector<TraceEvent>& events, std::ostream& output) {
     validate_trace_event_utf8(events);
+    ClassicLocaleGuard locale_guard{output};
 
     for (const auto& event : events) {
         output << "{\"kind\":\"" << to_string(event.kind)

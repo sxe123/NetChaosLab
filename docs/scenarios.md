@@ -38,6 +38,9 @@ The CLI accepts a reusable numeric profile through `--scenario FILE`. The reposi
   "duplicate": 0.001,
   "corruption": 0.0,
   "reorder": 0.03,
+  "loss_burst_enter": 0.08,
+  "loss_burst_exit": 0.25,
+  "loss_burst_rate": 0.9,
   "latency_ms": 35,
   "jitter_ms": 25,
   "reorder_delay_ms": 90,
@@ -46,9 +49,9 @@ The CLI accepts a reusable numeric profile through `--scenario FILE`. The reposi
 }
 ```
 
-Supported fields: `packets`, `payload_bytes`, `seed`, `loss`, `duplicate`, `corruption`, `reorder`, `latency_ms`, `jitter_ms`, `reorder_delay_ms`, `bandwidth_kib`, and `max_packet_bytes`.
+Supported fields: `packets`, `payload_bytes`, `seed`, `loss`, `duplicate`, `corruption`, `reorder`, `loss_burst_enter`, `loss_burst_exit`, `loss_burst_rate`, `latency_ms`, `jitter_ms`, `reorder_delay_ms`, `bandwidth_kib`, and `max_packet_bytes`.
 
-Values must be JSON numbers. Integer fields reject fractions and negative values. Probabilities must be finite and within `[0, 1]`. Duplicate and unknown keys, malformed JSON, packet sizes above the configured maximum, and files larger than 1 MiB are rejected. CLI options are applied after the scenario file and therefore override matching scenario values.
+Values must be JSON numbers. Integer fields reject fractions and negative values. Probabilities must be finite and within `[0, 1]`. When `loss_burst_enter` is zero, burst-loss mode is disabled and the legacy independent `loss` model is unchanged. Otherwise, each accepted packet can transition from the good state to the bad state with `loss_burst_enter`; the bad state returns to good with `loss_burst_exit`. Packets use `loss` in the good state and `loss_burst_rate` in the bad state. Duplicate and unknown keys, malformed JSON, packet sizes above the configured maximum, and files larger than 1 MiB are rejected. CLI options are applied after the scenario file and therefore override matching scenario values.
 
 
 ## Scenario schema

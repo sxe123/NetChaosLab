@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstddef>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 NC_TEST(udp_loopback_binds_only_to_an_ephemeral_local_port) {
@@ -101,4 +102,52 @@ NC_TEST(udp_loopback_rejects_datagrams_above_the_requested_receive_limit) {
         threw = true;
     }
     NC_CHECK(threw);
+}
+
+NC_TEST(udp_loopback_socket_move_transfers_ownership_exactly_once) {
+    netchaos::UdpLoopbackSocket original;
+    netchaos::UdpLoopbackSocket receiver;
+    const std::uint16_t original_port = original.local_port();
+
+    netchaos::UdpLoopbackSocket moved{std::move(original)};
+    NC_CHECK(original.local_port() == 0U);
+    NC_CHECK(moved.local_port() == original_port);
+
+    netchaos::UdpLoopbackSocket replacement;
+    const std::uint16_t replacement_port = replacement.local_port();
+    replacement = std::move(moved);
+    NC_CHECK(moved.local_port() == 0U);
+    NC_CHECK(replacement.local_port() == original_port);
+
+    replacement = std::move(replacement);
+    NC_CHECK(replacement.local_port() == original_port);
+
+    const std::vector<std::byte> payload{std::byte{0x42}};
+    replacement.send_to(receiver.local_port(), payload);
+    const auto datagram = receiver.receive_for(std::chrono::seconds{1});
+    NC_CHECK(datagram.has_value());
+    NC_CHECK(datagram->source_port == original_port);
+    NC_CHECK(datagram->payload == payload);
+    NC_CHECK(replacement_port != 0U);
+}
+
+NC_TEST(udp_loopback_moved_from_sockets_reject_io_without_touching_native_handles) {
+    netchaos::UdpLoopbackSocket original;
+    netchaos::UdpLoopbackSocket moved{std::move(original)};
+
+    bool send_rejected = false;
+    bool receive_rejected = false;
+    try {
+        original.send_to(moved.local_port(), {});
+    } catch (const std::logic_error&) {
+        send_rejected = true;
+    }
+    try {
+        (void)original.receive_for(std::chrono::milliseconds{0});
+    } catch (const std::logic_error&) {
+        receive_rejected = true;
+    }
+
+    NC_CHECK(send_rejected);
+    NC_CHECK(receive_rejected);
 }

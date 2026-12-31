@@ -6,6 +6,8 @@
 #include <iomanip>
 #include <limits>
 #include <ostream>
+#include <sstream>
+#include <locale>
 #include <stdexcept>
 #include <vector>
 
@@ -47,7 +49,10 @@ void validate_summary_for_json(const SimulationSummary& summary) {
     if (!valid_probability(summary.profile.loss_rate) ||
         !valid_probability(summary.profile.duplicate_rate) ||
         !valid_probability(summary.profile.corruption_rate) ||
-        !valid_probability(summary.profile.reorder_rate)) {
+        !valid_probability(summary.profile.reorder_rate) ||
+        !valid_probability(summary.profile.loss_burst_enter_rate) ||
+        !valid_probability(summary.profile.loss_burst_exit_rate) ||
+        !valid_probability(summary.profile.loss_burst_rate)) {
         throw std::invalid_argument("summary fault probabilities must be finite values in [0, 1]");
     }
     if (summary.profile.base_latency < SimTime::zero() ||
@@ -68,6 +73,9 @@ void validate_summary_for_json(const SimulationSummary& summary) {
         summary.stats.submitted - summary.stats.rejected;
     if (summary.stats.dropped > accepted) {
         throw std::invalid_argument("summary dropped count exceeds accepted count");
+    }
+    if (summary.stats.burst_dropped > summary.stats.dropped) {
+        throw std::invalid_argument("summary burst-dropped count exceeds total drops");
     }
     const std::uint64_t surviving = accepted - summary.stats.dropped;
     if (summary.stats.duplicated > surviving) {
@@ -128,7 +136,10 @@ SimulationSummary make_simulation_summary(
     if (!valid_probability(profile.loss_rate) ||
         !valid_probability(profile.duplicate_rate) ||
         !valid_probability(profile.corruption_rate) ||
-        !valid_probability(profile.reorder_rate)) {
+        !valid_probability(profile.reorder_rate) ||
+        !valid_probability(profile.loss_burst_enter_rate) ||
+        !valid_probability(profile.loss_burst_exit_rate) ||
+        !valid_probability(profile.loss_burst_rate)) {
         throw std::invalid_argument("fault probabilities must be finite values in [0, 1]");
     }
     if (profile.base_latency < SimTime::zero() ||
@@ -148,6 +159,9 @@ SimulationSummary make_simulation_summary(
     const std::uint64_t accepted_packets = stats.submitted - stats.rejected;
     if (stats.dropped > accepted_packets) {
         throw std::invalid_argument("dropped packet count exceeds accepted packet count");
+    }
+    if (stats.burst_dropped > stats.dropped) {
+        throw std::invalid_argument("burst-dropped count exceeds total dropped packets");
     }
     const std::uint64_t surviving_packets =
         accepted_packets - stats.dropped;
@@ -231,10 +245,11 @@ SimulationSummary make_simulation_summary(
 
 void write_summary_json(const SimulationSummary& summary, std::ostream& output) {
     validate_summary_for_json(summary);
-    const auto old_precision = output.precision();
-    output << std::setprecision(17);
+    std::ostringstream json;
+    json.imbue(std::locale::classic());
+    json << std::setprecision(17);
 
-    output << "{\n"
+    json << "{\n"
            << "  \"schema_version\": " << summary.schema_version << ",\n"
            << "  \"simulation\": {\n"
            << "    \"seed\": " << summary.seed << ",\n"
@@ -245,6 +260,9 @@ void write_summary_json(const SimulationSummary& summary, std::ostream& output) 
            << "      \"duplicate_rate\": " << summary.profile.duplicate_rate << ",\n"
            << "      \"corruption_rate\": " << summary.profile.corruption_rate << ",\n"
            << "      \"reorder_rate\": " << summary.profile.reorder_rate << ",\n"
+           << "      \"loss_burst_enter_rate\": " << summary.profile.loss_burst_enter_rate << ",\n"
+           << "      \"loss_burst_exit_rate\": " << summary.profile.loss_burst_exit_rate << ",\n"
+           << "      \"loss_burst_rate\": " << summary.profile.loss_burst_rate << ",\n"
            << "      \"base_latency_ns\": " << summary.profile.base_latency.count() << ",\n"
            << "      \"jitter_ns\": " << summary.profile.jitter.count() << ",\n"
            << "      \"reorder_delay_ns\": " << summary.profile.reorder_delay.count() << ",\n"
@@ -258,6 +276,7 @@ void write_summary_json(const SimulationSummary& summary, std::ostream& output) 
            << "    \"accepted\": " << summary.accepted_packets << ",\n"
            << "    \"rejected\": " << summary.stats.rejected << ",\n"
            << "    \"dropped\": " << summary.stats.dropped << ",\n"
+           << "    \"burst_dropped\": " << summary.stats.burst_dropped << ",\n"
            << "    \"delivered\": " << summary.stats.delivered << ",\n"
            << "    \"duplicate_copies_scheduled\": " << summary.stats.duplicated << ",\n"
            << "    \"corrupted\": " << summary.stats.corrupted << ",\n"
@@ -271,14 +290,14 @@ void write_summary_json(const SimulationSummary& summary, std::ostream& output) 
            << "    \"sample_count\": " << summary.latency.sample_count << ",\n";
 
     if (summary.latency.sample_count == 0U) {
-        output << "    \"min_ns\": null,\n"
+        json << "    \"min_ns\": null,\n"
                << "    \"max_ns\": null,\n"
                << "    \"average_ns\": null,\n"
                << "    \"p50_ns\": null,\n"
                << "    \"p95_ns\": null,\n"
                << "    \"p99_ns\": null\n";
     } else {
-        output << "    \"min_ns\": " << summary.latency.min_ns << ",\n"
+        json << "    \"min_ns\": " << summary.latency.min_ns << ",\n"
                << "    \"max_ns\": " << summary.latency.max_ns << ",\n"
                << "    \"average_ns\": " << summary.latency.average_ns << ",\n"
                << "    \"p50_ns\": " << summary.latency.p50_ns << ",\n"
@@ -286,10 +305,11 @@ void write_summary_json(const SimulationSummary& summary, std::ostream& output) 
                << "    \"p99_ns\": " << summary.latency.p99_ns << "\n";
     }
 
-    output << "  }\n"
+    json << "  }\n"
            << "}\n";
-    output.precision(old_precision);
-
+    const std::string serialized = json.str();
+    output.write(serialized.data(),
+                 static_cast<std::streamsize>(serialized.size()));
     if (!output) {
         throw std::runtime_error("failed while writing simulation summary JSON");
     }

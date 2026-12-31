@@ -3,6 +3,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <locale>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -254,4 +255,48 @@ NC_TEST(trace_path_writer_preserves_existing_file_when_utf8_is_invalid) {
 
     NC_CHECK(threw);
     NC_CHECK(contents == "preserve this content");
+}
+
+namespace {
+
+class GroupingPunctuation : public std::numpunct<char> {
+protected:
+    char do_decimal_point() const override { return ','; }
+    char do_thousands_sep() const override { return '_'; }
+    std::string do_grouping() const override { return "\3"; }
+};
+
+} // namespace
+
+NC_TEST(trace_jsonl_uses_unlocalized_numbers_and_restores_stream_state) {
+    netchaos::TraceEvent event;
+    event.kind = netchaos::TraceKind::submitted;
+    event.time = netchaos::SimTime{123456789};
+    event.packet_id = 123456789U;
+    event.source = 12345U;
+    event.destination = 54321U;
+    event.sequence = 67890U;
+    event.payload_size = 123456U;
+    event.detail = "locale";
+
+    std::ostringstream output;
+    const std::locale custom_locale(
+        std::locale::classic(), new GroupingPunctuation);
+    output.imbue(custom_locale);
+    output.setf(std::ios_base::hex, std::ios_base::basefield);
+    output.fill('#');
+    output.width(12);
+    const auto original_flags = output.flags();
+
+    netchaos::write_jsonl({event}, output);
+    const std::string json = output.str();
+
+    NC_CHECK(json.find("\"time_ns\":123456789") != std::string::npos);
+    NC_CHECK(json.find("\"packet_id\":123456789") != std::string::npos);
+    NC_CHECK(json.find("\"payload_size\":123456") != std::string::npos);
+    NC_CHECK(json.find("123_456") == std::string::npos);
+    NC_CHECK(output.getloc() == custom_locale);
+    NC_CHECK(output.flags() == original_flags);
+    NC_CHECK(output.fill() == '#');
+    NC_CHECK(output.width() == 12);
 }

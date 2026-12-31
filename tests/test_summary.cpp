@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <locale>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -263,4 +264,96 @@ NC_TEST(summary_path_writer_preserves_existing_file_when_summary_is_invalid) {
 
     NC_CHECK(threw);
     NC_CHECK(contents == "preserve this report");
+}
+
+namespace {
+
+class CommaDecimalPunctuation : public std::numpunct<char> {
+protected:
+    char do_decimal_point() const override { return ','; }
+    char do_thousands_sep() const override { return '_'; }
+    std::string do_grouping() const override { return "\3"; }
+};
+
+} // namespace
+
+NC_TEST(summary_json_uses_json_number_format_under_custom_stream_locale) {
+    netchaos::NetworkStats stats;
+    stats.submitted = 4;
+    stats.dropped = 1;
+    stats.delivered = 3;
+
+    std::vector<netchaos::Delivery> deliveries(3);
+    for (auto& delivery : deliveries) {
+        delivery.sent_at = netchaos::SimTime{0};
+        delivery.delivered_at = netchaos::SimTime{1};
+    }
+
+    const auto summary = netchaos::make_simulation_summary(
+        1, 4, 0, netchaos::FaultProfile{}, stats, deliveries);
+
+    std::ostringstream output;
+    const std::locale custom_locale(
+        std::locale::classic(), new CommaDecimalPunctuation);
+    output.imbue(custom_locale);
+    output.setf(std::ios_base::hex, std::ios_base::basefield);
+    output.fill('#');
+    output.width(12);
+
+    netchaos::write_summary_json(summary, output);
+    const std::string json = output.str();
+
+    NC_CHECK(json.find("\"loss_rate\": 0.25") != std::string::npos);
+    NC_CHECK(json.find("\"submitted\": 4") != std::string::npos);
+    NC_CHECK(json.find("0,25") == std::string::npos);
+    NC_CHECK(json.find("4_") == std::string::npos);
+    NC_CHECK(output.getloc() == custom_locale);
+    NC_CHECK((output.flags() & std::ios_base::basefield) ==
+             std::ios_base::hex);
+    NC_CHECK(output.fill() == '#');
+    NC_CHECK(output.width() == 12);
+}
+
+NC_TEST(summary_rejects_invalid_burst_loss_profile_probabilities) {
+    netchaos::FaultProfile profile;
+    profile.loss_burst_enter_rate = 1.2;
+    netchaos::NetworkStats stats;
+
+    bool threw = false;
+    try {
+        (void)netchaos::make_simulation_summary(
+            1U, 0U, 0U, profile, stats, {});
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    NC_CHECK(threw);
+}
+
+NC_TEST(summary_json_includes_gilbert_elliott_profile_settings) {
+    netchaos::FaultProfile profile;
+    profile.loss_burst_enter_rate = 0.2;
+    profile.loss_burst_exit_rate = 0.4;
+    profile.loss_burst_rate = 0.9;
+
+    const auto summary = netchaos::make_simulation_summary(
+        1U, 0U, 0U, profile, netchaos::NetworkStats{}, {});
+    std::ostringstream output;
+    netchaos::write_summary_json(summary, output);
+    const std::string json = output.str();
+
+    NC_CHECK(json.find("\"loss_burst_enter_rate\": 0.20000000000000001") != std::string::npos ||
+             json.find("\"loss_burst_enter_rate\": 0.2") != std::string::npos);
+    NC_CHECK(json.find("\"loss_burst_exit_rate\": 0.40000000000000002") != std::string::npos ||
+             json.find("\"loss_burst_exit_rate\": 0.4") != std::string::npos);
+    NC_CHECK(json.find("\"loss_burst_rate\": 0.90000000000000002") != std::string::npos ||
+             json.find("\"loss_burst_rate\": 0.9") != std::string::npos);
+}
+
+NC_TEST(summary_json_reports_the_burst_dropped_packet_counter) {
+    netchaos::NetworkStats stats;
+    const auto summary = netchaos::make_simulation_summary(
+        1U, 0U, 0U, netchaos::FaultProfile{}, stats, {});
+    std::ostringstream output;
+    netchaos::write_summary_json(summary, output);
+    NC_CHECK(output.str().find("\"burst_dropped\": 0") != std::string::npos);
 }

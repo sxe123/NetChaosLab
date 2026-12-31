@@ -15,7 +15,9 @@ void validate_profile(const FaultProfile& p) {
     };
 
     if (!valid(p.loss_rate) || !valid(p.duplicate_rate) ||
-        !valid(p.corruption_rate) || !valid(p.reorder_rate)) {
+        !valid(p.corruption_rate) || !valid(p.reorder_rate) ||
+        !valid(p.loss_burst_enter_rate) || !valid(p.loss_burst_exit_rate) ||
+        !valid(p.loss_burst_rate)) {
         throw std::invalid_argument("fault probabilities must be finite values in [0, 1]");
     }
     if (p.base_latency < SimTime::zero() || p.jitter < SimTime::zero() ||
@@ -100,14 +102,15 @@ void VirtualNetwork::emit(TraceKind kind, SimTime time, const Packet& packet,
     }
 }
 
-void VirtualNetwork::queue_packet(Packet packet, SimTime now, SimTime extra_delay,
+void VirtualNetwork::queue_packet(Packet packet, SimTime now,
+                                  SimTime extra_delay, SimTime sampled_jitter,
                                   bool duplicate_copy) {
     const SimTime start = std::max(now, next_transmit_time_);
     const SimTime tx = serialization_time(packet.payload.size());
 
     next_transmit_time_ = add_saturated(start, tx);
 
-    SimTime delay = add_saturated(profile_.base_latency, random_jitter());
+    SimTime delay = add_saturated(profile_.base_latency, sampled_jitter);
     delay = add_saturated(delay, extra_delay);
     if (delay < SimTime::zero()) {
         delay = SimTime::zero();
@@ -122,7 +125,8 @@ void VirtualNetwork::queue_packet(Packet packet, SimTime now, SimTime extra_dela
     const std::uint32_t sequence = packet.sequence;
     const std::size_t payload_size = packet.payload.size();
 
-    events_.push(Event{due, next_event_order_++, std::move(packet), now});
+    events_.push_back(Event{due, next_event_order_++, std::move(packet), now});
+    std::push_heap(events_.begin(), events_.end(), LaterEvent{});
     stats_.peak_pending = std::max(stats_.peak_pending, events_.size());
 
     if (trace_sink_) {
@@ -144,9 +148,28 @@ bool VirtualNetwork::send(Packet packet, SimTime now) {
         return false;
     }
 
-    if (chance(profile_.loss_rate)) {
+    // Gilbert-Elliott transition: the good state enters a burst with
+    // loss_burst_enter_rate; the bad state returns to good with
+    // loss_burst_exit_rate. A disabled enter rate performs no extra RNG draw.
+    if (loss_burst_active_) {
+        if (chance(profile_.loss_burst_exit_rate)) {
+            loss_burst_active_ = false;
+        }
+    } else if (profile_.loss_burst_enter_rate > 0.0 &&
+               chance(profile_.loss_burst_enter_rate)) {
+        loss_burst_active_ = true;
+    }
+
+    const double packet_loss_rate =
+        loss_burst_active_ ? profile_.loss_burst_rate : profile_.loss_rate;
+    if (chance(packet_loss_rate)) {
         ++stats_.dropped;
-        emit(TraceKind::dropped, now, packet, "simulated packet loss");
+        if (loss_burst_active_) {
+            ++stats_.burst_dropped;
+        }
+        emit(TraceKind::dropped, now, packet,
+             loss_burst_active_ ? "Gilbert-Elliott burst loss"
+                                : "simulated packet loss");
         return true;
     }
 
@@ -174,19 +197,31 @@ bool VirtualNetwork::send(Packet packet, SimTime now) {
         reorder = SimTime{sampled};
     }
 
-    queue_packet(packet, now, reorder, false);
-    if (chance(profile_.duplicate_rate)) {
+    // Preserve the original RNG draw order: the first queued packet's
+    // jitter is sampled before the duplication decision. Only allocate a
+    // second payload copy when a duplicate is actually scheduled.
+    const SimTime original_jitter = random_jitter();
+    const bool duplicate = chance(profile_.duplicate_rate);
+    Packet duplicate_packet;
+    if (duplicate) {
+        duplicate_packet = packet;
+    }
+
+    queue_packet(std::move(packet), now, reorder, original_jitter, false);
+    if (duplicate) {
         ++stats_.duplicated;
-        queue_packet(std::move(packet), now, reorder, true);
+        queue_packet(std::move(duplicate_packet), now, reorder,
+                     random_jitter(), true);
     }
     return true;
 }
 
 std::vector<Delivery> VirtualNetwork::receive_ready(SimTime now) {
     std::vector<Delivery> output;
-    while (!events_.empty() && events_.top().due <= now) {
-        Event event = events_.top();
-        events_.pop();
+    while (!events_.empty() && events_.front().due <= now) {
+        std::pop_heap(events_.begin(), events_.end(), LaterEvent{});
+        Event event = std::move(events_.back());
+        events_.pop_back();
 
         ++stats_.delivered;
         stats_.bytes_delivered +=
@@ -207,9 +242,10 @@ void VirtualNetwork::reset(FaultProfile profile, std::uint64_t seed) {
     profile_ = profile;
     rng_ = SeededRng(seed);
     stats_ = {};
-    events_ = {};
+    events_.clear();
     next_event_order_ = 0;
     next_transmit_time_ = SimTime::zero();
+    loss_burst_active_ = false;
 }
 
 } // namespace netchaos

@@ -26,8 +26,8 @@ public:
 
     UdpLoopbackSocket(const UdpLoopbackSocket&) = delete;
     UdpLoopbackSocket& operator=(const UdpLoopbackSocket&) = delete;
-    UdpLoopbackSocket(UdpLoopbackSocket&&) = delete;
-    UdpLoopbackSocket& operator=(UdpLoopbackSocket&&) = delete;
+    UdpLoopbackSocket(UdpLoopbackSocket&& other) noexcept;
+    UdpLoopbackSocket& operator=(UdpLoopbackSocket&& other) noexcept;
 
     [[nodiscard]] std::uint16_t local_port() const noexcept;
 

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <queue>
 #include <stdexcept>
 
 namespace netchaos {
@@ -75,21 +76,73 @@ bool EndpointNetwork::send(Packet packet, SimTime now) {
 }
 
 std::vector<Delivery> EndpointNetwork::receive_ready(SimTime now) {
-    std::vector<Delivery> deliveries;
+    struct ReadyCursor {
+        SimTime delivered_at{};
+        std::size_t link_index{};
+        std::size_t delivery_index{};
+    };
+    struct LaterReady {
+        bool operator()(const ReadyCursor& left,
+                        const ReadyCursor& right) const noexcept {
+            if (left.delivered_at != right.delivered_at) {
+                return left.delivered_at > right.delivered_at;
+            }
+            if (left.link_index != right.link_index) {
+                return left.link_index > right.link_index;
+            }
+            return left.delivery_index > right.delivery_index;
+        }
+    };
 
-    // std::map iterates directed links in endpoint order. stable_sort keeps
-    // that deterministic order for deliveries with equal virtual timestamps.
+    // Each VirtualNetwork already returns a due-time-sorted sequence. Keep
+    // those sequences and perform a deterministic k-way merge instead of
+    // sorting every packet in the combined result.
+    std::vector<std::vector<Delivery>> ready_by_link;
+    ready_by_link.reserve(links_.size());
+    std::size_t total_ready = 0U;
+
     for (auto& entry : links_) {
-        auto ready = entry.second->receive_ready(now);
-        for (auto& delivery : ready) {
-            deliveries.push_back(std::move(delivery));
+        ready_by_link.push_back(entry.second->receive_ready(now));
+        const std::size_t count = ready_by_link.back().size();
+        const auto maximum = std::numeric_limits<std::size_t>::max();
+        total_ready = count > maximum - total_ready
+                          ? maximum
+                          : total_ready + count;
+    }
+
+    std::vector<Delivery> deliveries;
+    deliveries.reserve(total_ready);
+
+    std::priority_queue<ReadyCursor, std::vector<ReadyCursor>, LaterReady> ready;
+    for (std::size_t link_index = 0U;
+         link_index < ready_by_link.size(); ++link_index) {
+        if (!ready_by_link[link_index].empty()) {
+            ready.push(ReadyCursor{
+                ready_by_link[link_index].front().delivered_at,
+                link_index,
+                0U
+            });
         }
     }
 
-    std::stable_sort(deliveries.begin(), deliveries.end(),
-                     [](const Delivery& left, const Delivery& right) {
-                         return left.delivered_at < right.delivered_at;
-                     });
+    while (!ready.empty()) {
+        const ReadyCursor cursor = ready.top();
+        ready.pop();
+
+        auto& route_deliveries = ready_by_link[cursor.link_index];
+        deliveries.push_back(
+            std::move(route_deliveries[cursor.delivery_index]));
+
+        const std::size_t next_index = cursor.delivery_index + 1U;
+        if (next_index < route_deliveries.size()) {
+            ready.push(ReadyCursor{
+                route_deliveries[next_index].delivered_at,
+                cursor.link_index,
+                next_index
+            });
+        }
+    }
+
     return deliveries;
 }
 
@@ -108,6 +161,7 @@ NetworkStats EndpointNetwork::stats() const noexcept {
         add_saturated(total.submitted, current.submitted);
         add_saturated(total.rejected, current.rejected);
         add_saturated(total.dropped, current.dropped);
+        add_saturated(total.burst_dropped, current.burst_dropped);
         add_saturated(total.duplicated, current.duplicated);
         add_saturated(total.corrupted, current.corrupted);
         add_saturated(total.delivered, current.delivered);
@@ -125,6 +179,21 @@ std::size_t EndpointNetwork::pending() const noexcept {
         add_saturated(total, entry.second->pending());
     }
     return total;
+}
+
+std::vector<EndpointLinkSnapshot> EndpointNetwork::link_snapshots() const {
+    std::vector<EndpointLinkSnapshot> snapshots;
+    snapshots.reserve(links_.size());
+
+    for (const auto& entry : links_) {
+        snapshots.push_back(EndpointLinkSnapshot{
+            entry.first.first,
+            entry.first.second,
+            entry.second->profile(),
+            entry.second->stats()
+        });
+    }
+    return snapshots;
 }
 
 void EndpointNetwork::reset(FaultProfile default_profile,

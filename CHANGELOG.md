@@ -1,6 +1,28 @@
 # Changelog
 
 ## Unreleased
+- Add burst_dropped packet counters and expose burst loss separately in aggregate and per-route JSON reports.
+- Document Gilbert-Elliott transition timing and enable burst-loss settings in the unstable-Wi-Fi sample profile.
+- Add a two-state Gilbert-Elliott burst-loss model with deterministic good/bad transitions.
+- Ignore the generated endpoint report and benchmark CSV/environment artifacts in the repository root.
+- Extend the optional benchmark with a 64-route EndpointNetwork topology to measure multi-link delivery merging.
+- Merge per-route delivery queues with a deterministic k-way heap instead of globally sorting every ready packet.
+- Move packet payloads into the delivery scheduler on the common non-duplicate path; copy only when a duplicate is actually selected.
+- Execute the endpoint example from CTest and validate its generated route-summary JSON, schema version, and deterministic route order.
+- Reject endpoint reports containing deliveries for unknown routes and preserve existing files when invalid reports are written.
+- Extend the endpoint example to emit aggregate and per-route JSON diagnostics.
+- Add locale regression tests and conditional null/value constraints to endpoint summary JSON Schema latency fields.
+- Wire the endpoint network summary API, tests, public umbrella include, and route-summary JSON Schema into the default build.
+- Clarify that EndpointLinkSnapshot is a detached value copy rather than live route state.
+- Expose deterministic detached per-route snapshots from EndpointNetwork for per-player diagnostics.
+- Add multi-endpoint fuzz coverage for route-local RNG isolation, merged delivery ordering, and aggregate accounting under different cross-route interleavings.
+- Document simulator state/accounting fuzz coverage alongside trace and scenario parser campaigns.
+- Add cross-platform CLI integration tests for JSON summary output, scenario overrides, loss-only null latency fields, and safe output-path handling.
+- Fuzz the VirtualNetwork send/delivery lifecycle with accounting, trace-count, delivery-order, byte-total, and queue-drain invariants.
+- Move packet events out of the delivery heap instead of copying payload buffers on every receive.
+- Reject UDP I/O on moved-from socket objects before touching the invalid native handle.
+- Make UDP loopback sockets movable with single-owner native-handle transfer semantics.
+- Run AddressSanitizer and UndefinedBehaviorSanitizer tests on pull requests and manual validation runs; build the library as position-independent code for shared-library consumers.
 - Remove redundant packet-payload copies when emitting queued/duplicate trace metadata.
 - Validate summary objects before opening output files so invalid reports cannot truncate existing data.
 - Parse CLI probabilities with locale-independent decimal rules and reject non-finite or out-of-range values before simulation.

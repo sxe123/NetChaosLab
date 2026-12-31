@@ -12,6 +12,14 @@
 
 namespace netchaos {
 
+// A detached copy of one route's configuration and counters.
+struct EndpointLinkSnapshot {
+    EndpointId source{};
+    EndpointId destination{};
+    FaultProfile profile{};
+    NetworkStats stats{};
+};
+
 // A deterministic collection of independent, one-way endpoint links.
 // Each (source, destination) pair owns its own fault profile, RNG stream,
 // delivery queue, and bandwidth shaper.
@@ -45,6 +53,10 @@ public:
     // aggregate number of queued deliveries observed by this network.
     [[nodiscard]] NetworkStats stats() const noexcept;
     [[nodiscard]] std::size_t pending() const noexcept;
+
+    // Returns detached route snapshots in deterministic (source, destination)
+    // order. Later sends/resets do not mutate previously returned snapshots.
+    [[nodiscard]] std::vector<EndpointLinkSnapshot> link_snapshots() const;
 
     // Clears every link and its counters, then installs a new default profile
     // and seed. The trace sink remains attached.

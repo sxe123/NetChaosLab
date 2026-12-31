@@ -9,33 +9,53 @@
     "packets": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 18446744073709551615,
+      "maximum": 18446744073709552000,
       "default": 10000
     },
     "seed": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 18446744073709551615,
+      "maximum": 18446744073709552000,
       "default": 42
     },
     "payload_bytes": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 18446744073709551615,
+      "maximum": 18446744073709552000,
       "default": 128,
       "description": "Must fit the platform size_t type and must not exceed max_packet_bytes after defaults are applied."
     },
     "max_packet_bytes": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 18446744073709551615,
+      "maximum": 18446744073709552000,
       "default": 65536,
       "description": "Must fit the platform size_t type."
     },
-    "loss": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
-    "duplicate": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
-    "corruption": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
-    "reorder": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+    "loss": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0
+    },
+    "duplicate": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0
+    },
+    "corruption": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0
+    },
+    "reorder": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0
+    },
     "latency_ms": {
       "type": "integer",
       "minimum": 0,
@@ -60,9 +80,27 @@
     "bandwidth_kib": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 18014398509481983,
+      "maximum": 18014398509481984,
       "default": 0,
       "description": "KiB per second. Conversion to bytes per second must fit uint64."
+    },
+    "loss_burst_enter": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0
+    },
+    "loss_burst_exit": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.1
+    },
+    "loss_burst_rate": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 1
     }
   }
 }

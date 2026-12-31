@@ -1,5 +1,8 @@
 /build/
 /build-*/
+/endpoint-report.json
+/benchmark.csv
+/benchmark-environment.txt
 /out/
 *.jsonl
 *.trace
