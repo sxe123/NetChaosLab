@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -91,7 +92,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
     std::uint64_t offered_bytes = 0U;
     for (std::uint64_t i = 0U; i < packet_count; ++i) {
         const std::size_t payload_size =
-            static_cast<std::size_t>(input.next() % 300U);
+            static_cast<std::size_t>(input.next_u32() % 300U);
         const auto payload_byte =
             static_cast<std::byte>(input.next());
         netchaos::Packet packet{
