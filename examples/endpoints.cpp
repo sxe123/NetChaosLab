@@ -36,11 +36,11 @@ int main() {
     }
 
     const auto live_routes = network.link_snapshots();
-    std::cout << "live route queues before receive\\n";
+    std::cout << "live route queues before receive\n";
     for (const auto& route : live_routes) {
         std::cout << route.source << " -> " << route.destination
                   << ": " << route.pending_packets << " packets, "
-                  << route.pending_bytes << " bytes pending\\n";
+                  << route.pending_bytes << " bytes pending\n";
     }
 
     const auto deliveries =
